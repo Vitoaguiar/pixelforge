@@ -31,7 +31,7 @@ function put(item) {
 
 const blank = (name) => ({
   id: crypto.randomUUID(), at: Date.now() + S.items.length / 1000, name: unique(name), src: null, sprite: null, edits: 0, info: null, pinned: null, error: '',
-  opts: { bg: 'auto', bgColor: '#ffffff', colors: '', cols: '', rows: '', smooth: false, pal: '' },
+  opts: { bg: 'auto', bgColor: '#ffffff', colors: '', cols: '', rows: '', smooth: null, pal: '' },
 });
 
 async function openFiles(files) {
@@ -188,13 +188,14 @@ async function retrace(it) {
   render();
   try {
     const r = await api('trace', {
-      image: it.src, name: it.name, cols: o.cols, rows: o.rows, smooth: !!o.smooth, colors: o.colors,
+      image: it.src, name: it.name, cols: o.cols, rows: o.rows, smooth: o.smooth ?? null, colors: o.colors,
       bg: { auto: 'auto', keep: '', pick: o.bgColor }[o.bg], palette: paletteOf(o.pal, it),
     });
     if (turn !== it.turn) return;
     const old = it.sprite && String(sizeOf(it.sprite));
     if (it.sprite) remember(it);
     take(it, r);
+    if (r.smooth) { o.smooth = true; it.opts.smooth ??= true; }  // quem percebeu foi o programa
     Object.assign(it, { xs: r.xs, ys: r.ys, used: o, edits: 0, error: '', info: { cell: r.cell, ms: r.ms, warnings: r.warnings } });
     it.stamp = (it.stamp || 0) + 1;
     keep(it);
@@ -203,7 +204,10 @@ async function retrace(it) {
       if (old !== String(sizeOf(it.sprite))) fit();
     }
   } catch (e) {
-    if (turn === it.turn) it.error = e.message;
+    if (turn === it.turn) {
+      it.error = e.message;
+      if (!it.sprite) fail(e);  // sem desenho a tela fica vazia, e o aviso do canto passa despercebido
+    }
   } finally {
     if (turn === it.turn) { it.busy = false; render(); }
   }

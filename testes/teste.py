@@ -35,7 +35,7 @@ from sprite import (RAMP, RAMP_LONG, Sprite, detect_cell_size,  # noqa: E402
                     load_palette, nearest_colors, oklab, parse_move, pose, preset,
                     save_gif, save_sheet, trace)
 from pixelforge.server import Server, run  # noqa: E402
-from pixelforge.trace import border_flood, cell_color, downsample, find_grid  # noqa: E402
+from pixelforge.trace import border_flood, cell_color, choose_grid, downsample, find_grid  # noqa: E402
 
 falhas: list[str] = []
 
@@ -332,8 +332,17 @@ def teste_imagem_lisa(tmp: Path):
     ImageDraw.Draw(bola).ellipse((210, 170, 950, 1010), fill=(224, 52, 48), outline=(20, 10, 30), width=9)
     bola.resize((600, 600), Image.LANCZOS).save(grande)
     Sprite.load(RAIZ / "exemplos" / "slime.sprite").to_image(1).save(pequena)
-    checa("--smooth" in cli("trace", str(grande)).stderr and "--smooth" not in cli("trace", str(pequena)).stderr,
-          "sem blocos, o trace lembra da opcao; num sprite em tamanho real, nao")
+    r = cli("trace", str(grande), "-o", str(tmp / "g.sprite"))
+    sp = Sprite.load(tmp / "g.sprite")
+    checa((sp.width, sp.height) == (64, 64) and "imagem lisa, em 64x64" in r.stderr and "bloco detectado" not in r.stderr,
+          "imagem sem bloco nenhum e tratada como lisa, com aviso")
+    sp = trace(grande, cols=48)
+    checa((sp.width, sp.height) == (48, 48), "sem bloco e so com --cols, a altura segue a proporcao")
+    r = cli("trace", str(pequena), "-o", str(tmp / "p.sprite"))
+    checa(Sprite.load(tmp / "p.sprite").width == 16 and "imagem lisa" not in r.stderr, "sprite em tamanho real nao e tratado como imagem lisa")
+    arr = np.array(Image.open(grande).convert("RGBA"))
+    checa(choose_grid(arr, smooth=False)[3] is False and len(choose_grid(arr, smooth=False)[0]) == 601, "--no-smooth obriga a medir")
+    checa(choose_grid(arr, 400, 400)[3] is False, "com o tamanho dado, nao ha o que adivinhar")
 
 
 def teste_render(tmp: Path):
@@ -744,6 +753,13 @@ def teste_interface(tmp: Path):
     st, r = api("trace", image=lisa, name="lisa", cols="50", rows="", smooth=True)
     checa(st == 200 and r["size"] == [50, 70] and r["text"] == trace(tmp / "lisa.png", cols=50, name="lisa", smooth=True).dumps()
           and r["xs"] == list(range(0, 1001, 20)), "a opcao de imagem lisa chega ao trace, e as linhas voltam para a tela")
+    checa(r["smooth"] is True and api("trace", image=foto, name="x")[1]["smooth"] is False, "a tela sabe se a imagem foi tratada como lisa")
+    bola = "data:image/png;base64," + base64.b64encode((tmp / "grande.png").read_bytes()).decode()
+    st, r = api("trace", image=bola, name="bola", smooth=None)
+    checa(st == 200 and r["smooth"] and r["size"] == [64, 64] and "imagem lisa" in r["warnings"][0],
+          "imagem sem blocos abre na tela em vez de dar erro")
+    st, r = api("trace", image=bola, name="bola", smooth=False)
+    checa(st == 422 and "Imagem lisa" in r["error"], "desmarcada de proposito, a tela explica por que nao da")
     st, r = api("trace", image=lisa, name="lisa", cols="900", rows="900", smooth=True)
     checa(st == 422 and "grande demais" in r["error"], "imagem lisa com grade enorme tambem e recusada")
 

@@ -226,9 +226,10 @@ def main():
     t.add_argument("-o", "--out")
     t.add_argument("--cols", type=int, help="largura da grade (detecta se omitido)")
     t.add_argument("--rows", type=int, help="altura da grade (detecta se omitido)")
-    t.add_argument("--smooth", action="store_true",
+    t.add_argument("--smooth", action=argparse.BooleanOptionalAction,
                    help="imagem lisa, sem blocos: grade reta. So --cols ou so --rows "
-                        "mantem a proporcao; sem nenhum, 64 no lado maior")
+                        "mantem a proporcao; sem nenhum, 64 no lado maior. Se omitido, "
+                        "vale quando a imagem nao tem bloco nenhum")
     t.add_argument("-c", "--colors", type=int,
                    help="maximo de cores (padrao: quantas o desenho tiver)")
     t.add_argument("-p", "--palette",

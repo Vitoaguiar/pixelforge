@@ -259,6 +259,20 @@ def find_grid(arr: np.ndarray, cols: int | None = None, rows: int | None = None,
     return xs, ys, (cw, ch)
 
 
+def choose_grid(arr: np.ndarray, cols: int | None = None, rows: int | None = None, smooth: bool | None = None):
+    """
+    find_grid, mais a decisao de tratar a imagem como lisa: (xs, ys, bloco, lisa).
+
+    Com smooth None, um bloco de 1 px numa imagem grande quer dizer que nao havia
+    bloco nenhum, e uma grade de 1132x1132 nao serve para ninguem. Num sprite em
+    tamanho real, 1 px e a medida certa. smooth False obriga a medir.
+    """
+    xs, ys, cell = find_grid(arr, cols, rows, bool(smooth))
+    if smooth is None and not (cols and rows) and min(cell) < 2 and max(len(xs), len(ys)) > 257:
+        return *find_grid(arr, cols, rows, True), True
+    return xs, ys, cell, bool(smooth)
+
+
 def trace(
     path,
     cols: int | None = None,
@@ -267,21 +281,19 @@ def trace(
     bg: str | None = None,
     name: str = "sprite",
     palette: dict[str, tuple] | None = None,
-    smooth: bool = False,
+    smooth: bool | None = None,
 ) -> Sprite:
     if colors is not None and colors < 1:
         raise ValueError("--colors precisa ser pelo menos 1")
     img = Image.open(path).convert("RGBA")
     arr = np.array(img)
-    xs, ys, (cw, ch) = find_grid(arr, cols, rows, smooth)
-    if not smooth and (cols is None or rows is None):
+    xs, ys, (cw, ch), flat = choose_grid(arr, cols, rows, smooth)
+    if flat and not smooth:
+        print(f"  aviso: nao achei blocos, entao tratei como imagem lisa, em {len(xs) - 1}x{len(ys) - 1}; "
+              "para outro tamanho, informe colunas ou linhas", file=sys.stderr)
+    elif not flat and (cols is None or rows is None):
         print(f"  bloco detectado: {cw:.1f}x{ch:.1f}px  ->  grade {len(xs) - 1}x{len(ys) - 1}",
               file=sys.stderr)
-        # bloco de 1 px e normal num sprite em tamanho real; numa imagem grande
-        # quer dizer que nao havia bloco nenhum
-        if min(cw, ch) < 2 and max(len(xs), len(ys)) > 257:
-            print("  aviso: nao achei os blocos desta imagem; se ela for lisa, use a opcao "
-                  "de imagem lisa (--smooth)", file=sys.stderr)
     small = downsample(arr, xs, ys)
     rows, cols = small.shape[:2]
 

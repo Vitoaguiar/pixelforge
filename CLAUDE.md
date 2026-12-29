@@ -41,7 +41,7 @@ python sprite.py preview heroi.sprite      # mostra colorido no terminal
 python sprite.py anim heroi.sprite parado  # escreve a @anim no arquivo
 python sprite.py sheet heroi.sprite -o heroi.png        # + heroi.json e heroi.tres
 python sprite.py ui                        # interface no navegador
-python testes/teste.py                     # 194 verificações, sai 1 se falhar
+python testes/teste.py                     # 201 verificações, sai 1 se falhar
 ```
 
 ## Decisões já tomadas (e por quê)
@@ -77,11 +77,15 @@ irregulares, os acertos foram de 365 para 430. Ela não é a medida principal: c
 os eixos de acordo nada muda (no pato, ela diria 27 onde a FFT acerta 29,5). Bloco
 retangular de verdade continua valendo se as duas medidas concordam em até 3%.
 
-**Imagem lisa é uma opção (`--smooth`), não uma detecção.** Sem blocos, a FFT pode
-devolver 1 px, mas também um tamanho qualquer vindo do desenho (53 px numa
-ilustração cheia). Por isso o aviso só cobre o primeiro caso e quem decide é a
-pessoa. Com ela a grade é reta: o encaixe de `cut_lines` se agarrava aos contornos e
-fugiu 2,7 células numa grade de 144×192, mesmo com `--cols` e `--rows` dados.
+**Imagem lisa (`--smooth`) só é adivinhada quando não há bloco nenhum.** Bloco de
+1 px numa grade acima de 256 vira imagem lisa, com aviso: antes a tela recusava, e
+parecia que a imagem não abria. Num sprite em tamanho real, 1 px é a medida certa.
+Fora disso quem decide é a pessoa, porque a FFT também devolve um tamanho qualquer
+vindo do desenho (53 px numa ilustração cheia). `smooth=None` é "ninguém escolheu"
+e `False` é "medir mesmo assim": sem os dois, desmarcar a caixa não teria efeito.
+
+**Em imagem lisa a grade é reta.** O encaixe de `cut_lines` se agarrava aos contornos
+e fugiu 2,7 células numa grade de 144×192, mesmo com `--cols` e `--rows` dados.
 
 **Fundo sai por flood fill a partir da borda, não por "toda célula dessa
 cor".** Senão um olho branco no meio do sprite vira buraco só porque o fundo
