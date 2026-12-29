@@ -1,0 +1,107 @@
+# PixelForge
+
+Sprites de jogo a partir de uma grade de caracteres. Cada símbolo é uma cor,
+cada posição é um pixel. O arquivo `.sprite` é texto puro — dá para versionar
+no git, abrir em qualquer editor e corrigir um pixel na mão.
+
+```
+@name  slime
+@palette
+.  none
+@  #14301f
+o  #4ade80
+:  #bbf7d0
+@grid
+......@@@@......
+....@@::oo@@....
+...@@::oooo@@...
+```
+
+## Instalação
+
+```bash
+pip install pillow numpy
+```
+
+## Os quatro comandos
+
+```bash
+# grade em branco para desenhar do zero
+python sprite.py new 16 16 -o heroi.sprite
+
+# grade -> PNG (nearest neighbor, fundo transparente)
+python sprite.py render heroi.sprite -s 12 --outline "#000000"
+
+# PNG -> grade: limpa uma "pixel art" gerada por IA
+python sprite.py trace ia.png --colors 8 --bg auto
+
+# conferir no terminal, sem abrir editor de imagem
+python sprite.py preview heroi.sprite
+python sprite.py palette heroi.sprite
+```
+
+## Como o `trace` funciona
+
+Imagem de IA "pixelada" não é pixel art: os blocos têm tamanho quebrado,
+bordas borradas e centenas de cores quase iguais. O `trace` desfaz isso em
+quatro passos.
+
+1. **Acha o tamanho do bloco.** Soma o gradiente em cada eixo e procura a
+   periodicidade no espectro (FFT). As bordas dos blocos formam um pente de
+   picos: a energia aparece na frequência fundamental `1/bloco` e nos
+   harmônicos, nunca abaixo dela — por isso escolhemos a *menor* frequência
+   forte. Interpolação parabólica dá resolução abaixo do bin, então o bloco
+   pode ser 13,8px e não 14.
+2. **Reduz cada bloco a um pixel** pela mediana do miolo (os 60% centrais),
+   ignorando a sangria das bordas borradas.
+3. **Recorta o fundo** com flood fill a partir da borda, não por "toda célula
+   dessa cor" — assim um olho branco no meio do sprite não vira buraco só
+   porque o fundo também é claro.
+4. **Quantiza só o sprite** (o fundo já saiu) e distribui os símbolos numa
+   rampa escuro→claro, então a grade no arquivo de texto já lembra o desenho.
+
+Os dois eixos são medidos separadamente. Se as medidas ficam em relação
+harmônica (2x, 3x), a maior é um sub-harmônico vindo do próprio desenho e a
+menor é a confiável.
+
+Se a detecção errar, mande o tamanho na mão: `--cols 32 --rows 32`.
+
+## Corrigir um detalhe sem gerar tudo de novo
+
+Esse é o ponto do formato. Gere uma vez, trace para `.sprite`, depois edite o
+texto:
+
+```python
+sp = Sprite.load('slime.sprite')
+sp.palette['S'] = (233, 69, 96, 255)   # cor nova na paleta
+sp.grid[6] = sp.grid[6][:3] + 'SS' + sp.grid[6][5:]
+sp.render('slime.png', scale=12)
+```
+
+Ou simplesmente abra o `.sprite` e troque os caracteres. Nada mais da imagem
+se mexe.
+
+## Exemplos
+
+Testes: `python testes/teste.py` (27 verificações, sem framework).
+
+`exemplos/comparativo.png` mostra o caminho inteiro: grade escrita à mão →
+PNG → imagem "de IA" simulada (bloco 13,9px, blur, ruído e gradiente) →
+grade recuperada → mesma grade com os olhos trocados.
+
+## Formato `.sprite`
+
+- seções começam com `@`: `@name`, `@size`, `@palette`, `@grid`
+- na paleta, o **primeiro caractere da linha** é o símbolo; o resto é a cor.
+  `@` também é um símbolo válido — a linha só vira cabeçalho quando a palavra
+  depois do `@` é uma seção conhecida
+- cores: `#rgb`, `#rrggbb`, `#rrggbbaa` ou `none` (transparente)
+- `;` começa um comentário no fim da linha da paleta
+- `.` é sempre transparente; linhas curtas da grade são completadas com ele
+
+## Próximos passos possíveis
+
+- empacotar frames em spritesheet com atlas JSON
+- travar uma paleta fixa (`--palette nes.gpl`) para o jogo inteiro
+- simetria espelhada ao desenhar
+- gerar frames de animação a partir de deslocamentos da grade

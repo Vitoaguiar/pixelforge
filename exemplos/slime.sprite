@@ -1,0 +1,24 @@
+@name  slime
+@palette
+.  none
+@  #14301f
+T  #22a85a
+o  #4ade80
+:  #bbf7d0
+@grid
+................
+......@@@@......
+....@@::oo@@....
+...@@::oooo@@...
+..@@::oooooo@@..
+.@@:ooooooooo@@.
+.@oo@@oooo@@oo@.
+.@oo@@oooo@@oo@.
+.@oooooooooooo@.
+.@ooooooooooTT@.
+.@oo@oooooo@oT@.
+.@ooo@@@@@@oTT@.
+.@ooooooooTTTT@.
+.@@ooooTTTTTT@@.
+..@@@@@@@@@@@@..
+................
