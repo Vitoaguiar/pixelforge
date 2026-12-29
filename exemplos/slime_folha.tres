@@ -1,0 +1,66 @@
+[gd_resource type="SpriteFrames" format=3]
+
+[ext_resource type="Texture2D" path="slime_folha.png" id="folha"]
+
+[sub_resource type="AtlasTexture" id="c0_0"]
+atlas = ExtResource("folha")
+region = Rect2(0, 0, 16, 22)
+
+[sub_resource type="AtlasTexture" id="c1_0"]
+atlas = ExtResource("folha")
+region = Rect2(16, 0, 16, 22)
+
+[sub_resource type="AtlasTexture" id="c0_1"]
+atlas = ExtResource("folha")
+region = Rect2(0, 22, 16, 22)
+
+[sub_resource type="AtlasTexture" id="c1_1"]
+atlas = ExtResource("folha")
+region = Rect2(16, 22, 16, 22)
+
+[sub_resource type="AtlasTexture" id="c2_1"]
+atlas = ExtResource("folha")
+region = Rect2(32, 22, 16, 22)
+
+[sub_resource type="AtlasTexture" id="c3_1"]
+atlas = ExtResource("folha")
+region = Rect2(48, 22, 16, 22)
+
+[sub_resource type="AtlasTexture" id="c4_1"]
+atlas = ExtResource("folha")
+region = Rect2(64, 22, 16, 22)
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 4.0,
+"texture": SubResource("c0_0")
+}, {
+"duration": 4.0,
+"texture": SubResource("c1_0")
+}],
+"loop": true,
+"name": &"parado",
+"speed": 8.0
+}, {
+"frames": [{
+"duration": 2.0,
+"texture": SubResource("c0_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("c1_1")
+}, {
+"duration": 2.0,
+"texture": SubResource("c2_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("c3_1")
+}, {
+"duration": 2.0,
+"texture": SubResource("c4_1")
+}],
+"loop": true,
+"name": &"pulo",
+"speed": 8.0
+}]
+metadata/pixelforge = "gerado pelo sheet"

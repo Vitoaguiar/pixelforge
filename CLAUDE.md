@@ -19,7 +19,7 @@ pixelforge/
   anim.py          # @anim: deslocamento da grade e animações prontas
   palette.py       # --palette: ler .gpl/.hex/.sprite, OKLab, tons
   trace.py         # PNG -> grade
-  sheet.py         # folha + atlas JSON, GIF
+  sheet.py         # folha + atlas JSON + .tres do Godot, GIF
 testes/teste.py    # testes de regressão, sem framework. python testes/teste.py
 exemplos/          # slime.sprite escrito à mão + saídas da demonstração
 ```
@@ -35,8 +35,8 @@ python sprite.py trace ia.png --colors 8 --bg auto
 python sprite.py trace ia.png --bg auto --palette jogo.gpl   # ou .hex, .sprite
 python sprite.py preview heroi.sprite      # mostra colorido no terminal
 python sprite.py anim heroi.sprite parado  # escreve a @anim no arquivo
-python sprite.py sheet heroi.sprite -o heroi.png        # + heroi.json
-python testes/teste.py                     # 135 verificações, sai 1 se falhar
+python sprite.py sheet heroi.sprite -o heroi.png        # + heroi.json e heroi.tres
+python testes/teste.py                     # 141 verificações, sai 1 se falhar
 ```
 
 ## Decisões já tomadas (e por quê)
@@ -84,7 +84,8 @@ chegar no número. O padrão era 12 e agora é sem limite (até os símbolos da
 **Cada bloco vira um pixel pela mediana do miolo (60% centrais)**, não pela
 média do bloco inteiro — a borda está borrada e contamina a cor. Se o miolo tem
 duas cores (a grade cortou o bloco), vale o lado maior: a mediana inventava uma
-cor no meio.
+cor no meio. Contar a maioria na célula inteira, e não só no miolo, foi testado e
+piora: a borda borrada entra na conta (pixels errados nos sintéticos: 2,6% → 3,6%).
 
 **Os símbolos saem de uma rampa escuro→claro (`RAMP`).** Assim a grade no
 arquivo de texto já lembra o desenho quando você abre o `.sprite`.
@@ -123,6 +124,13 @@ dela abriria um buraco no corpo.
 dá para cortar por grade fixa em qualquer motor. O `.json` junta dois formatos:
 `cell`/`animations` é o da skill `animar-sprites` (o `check_anim.py` e o
 `godot_frames.py` dela leem direto) e `frames`/`meta` é o atlas comum.
+
+**O `.tres` usa caminho relativo e leva uma marca em metadado.** Relativo porque
+assim não é preciso achar o `project.godot`. A marca (`TRES_MARK`) diz que o
+arquivo é do `sheet`: `.tres` é a extensão de qualquer recurso do Godot, e
+`heroi.tres` pode ser outra coisa. É metadado, e não comentário, porque o editor
+apaga comentário ao salvar. O `uid` do arquivo antigo é mantido, porque é por ele
+que as cenas apontam. Conferido no Godot 4.8, inclusive depois de salvo por ele.
 
 **Comando que pode apagar desenho não grava sozinho.** `mirror` e `pad`
 mostram na tela e só gravam com `-o`. O `trace` e o `new` recusam um
@@ -165,10 +173,6 @@ o sprite era salvo mas não abria mais.
   por onde entrar e o fundo fica. Não tratado.
 
 ## Próximo passo
-
-O motor é o Godot (4.8). A folha do `sheet` foi conferida nele: animações, fps,
-durações e pixels iguais. Falta o PixelForge escrever o `SpriteFrames` (`.tres`)
-sozinho; hoje quem converte é o `godot_frames.py` da skill `animar-sprites`.
 
 O `trace` foi testado com três imagens reais de IA. Mais imagens ajudam a
 calibrar `TONE`, `EDGE` e o custo do passo em `cut_lines`.

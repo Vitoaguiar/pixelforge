@@ -158,6 +158,23 @@ lado tem:
 
 Com um arquivo só, a animação se chama `parado`; com vários, `heroi_parado`.
 
+### No Godot 4
+
+O `sheet` também grava um `.tres` (SpriteFrames) com o corte, a velocidade e a
+duração de cada quadro. Sprite sem animação entra como animação de um quadro.
+
+1. Grave a folha dentro da pasta do jogo: `sheet heroi.sprite -o jogo/arte/heroi.png`
+2. Num `AnimatedSprite2D`, arraste o `heroi.tres` para **Sprite Frames**
+3. Para não ficar borrado: Project Settings → Rendering → Textures → Default
+   Texture Filter → **Nearest**
+
+O `.png` e o `.tres` podem ir para qualquer pasta, desde que juntos. Rodar o
+`sheet` de novo atualiza os dois, e as cenas continuam apontando para o lugar
+certo. Mudança feita no `.tres` pelo editor se perde: mude no `.sprite`.
+
+Se já existe um `heroi.tres` que não foi feito pelo `sheet`, ele para sem gravar
+nada. Use outro nome, ou `--force` para sobrescrever.
+
 ## Simetria
 
 Com `@mirror  even`, a grade tem só a metade esquerda e a direita é espelhada.
@@ -187,7 +204,7 @@ se mexe.
 
 ## Exemplos
 
-Testes: `python testes/teste.py` (135 verificações, sem framework).
+Testes: `python testes/teste.py` (141 verificações, sem framework).
 
 `exemplos/comparativo.png` mostra o caminho inteiro: grade escrita à mão →
 PNG → imagem "de IA" simulada (bloco 13,9px, blur, ruído e gradiente) →

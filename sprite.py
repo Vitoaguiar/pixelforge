@@ -37,7 +37,7 @@ Comandos:
   mirror  espelha metade do desenho na outra
   pad     aumenta a grade em volta do desenho, renumerando as animacoes
   anim    acrescenta uma animacao pronta ao arquivo, para ajustar a mao
-  sheet   junta sprites e animacoes numa folha PNG + atlas JSON
+  sheet   junta sprites e animacoes numa folha PNG + atlas JSON + .tres do Godot
 """
 
 from __future__ import annotations
@@ -192,10 +192,10 @@ def cmd_sheet(a):
     for s in stems:
         if stems.count(s) > 1:
             raise ValueError(f"dois arquivos se chamam {s}: o nome identifica o quadro no atlas")
-    data = save_sheet({p.stem: Sprite.load(p) for p in paths}, a.out, a.outline)
+    data = save_sheet({p.stem: Sprite.load(p) for p in paths}, a.out, a.outline, a.force)
     w, h = data["cell"]
     print(f"{len(data['frames'])} quadros em celulas de {w}x{h}, "
-          f"{len(data['animations'])} animacoes  ->  {a.out} e {Path(a.out).with_suffix('.json').name}")
+          f"{len(data['animations'])} animacoes  ->  {a.out}, .json e .tres")
 
 
 def main():
@@ -268,10 +268,12 @@ def main():
     f.add_argument("-o", "--out", help="sem isto, acrescenta no proprio arquivo")
     f.set_defaults(func=cmd_anim)
 
-    s = sub.add_parser("sheet", help="folha PNG + atlas JSON")
+    s = sub.add_parser("sheet", help="folha PNG + atlas JSON + SpriteFrames do Godot")
     s.add_argument("src", nargs="+", help='arquivos .sprite; aceita "*.sprite"')
-    s.add_argument("-o", "--out", required=True, help="ex: heroi.png; o .json sai ao lado")
+    s.add_argument("-o", "--out", required=True, help="ex: heroi.png; o .json e o .tres saem ao lado")
     s.add_argument("--outline", help="contorna cada quadro com esta cor")
+    s.add_argument("-f", "--force", action="store_true",
+                   help="sobrescreve um .tres que nao foi feito pelo sheet")
     s.set_defaults(func=cmd_sheet)
 
     a = p.parse_args()

@@ -13,6 +13,7 @@ e aqui que isso aparece.
 """
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -546,6 +547,37 @@ def teste_folha(tmp: Path):
     r = cli("sheet", str(tmp / "moe*.sprite"), "-o", tmp / "g.png")
     checa(r.returncode == 0 and list(json.loads((tmp / "g.json").read_text())["frames"]) == ["moeda"],
           "o comando sheet expande * sozinho (o PowerShell nao expande)")
+
+    print("\nSpriteFrames do Godot")
+    tres = tmp / "h.tres"
+    save_sheet({"slime": heroi, "moeda": moeda}, tmp / "h.png")
+    texto, dados = tres.read_text(encoding="utf-8"), json.loads((tmp / "h.json").read_text(encoding="utf-8"))
+    corte = {i: tuple(map(int, r.split(", "))) for i, r in
+             re.findall(r'id="(\w+)"\]\natlas = .*\nregion = Rect2\((.*)\)', texto)}
+    lido = {}
+    for quadros, laco, nome, fps in re.findall(r'"frames": \[(.*?)\],\n"loop": (\w+),\n"name": &"(.*?)",\n"speed": (.*?)\n', texto, re.S):
+        lido[nome] = (float(fps), laco == "true", [(float(t), corte[c]) for t, c in
+                      re.findall(r'"duration": (.*?),\n"texture": SubResource\("(\w+)"\)', quadros)])
+    checa(lido == {"slime_parado": (8, True, [(4, (0, 0, 16, 22)), (4, (16, 0, 16, 22))]),
+                   "slime_pulo": (8, True, [(h, (i * 16, 22, 16, 22)) for i, h in enumerate((2, 1, 2, 1, 2))]),
+                   "moeda": (1, False, [(1, (0, 44, 16, 22))])}, "animacoes, tempos e recortes; parado vira 1 quadro")
+    checa('path="h.png"' in texto, "a folha e achada pelo caminho relativo ao .tres")
+
+    tres.write_text(texto.replace("format=3", 'format=3 uid="uid://abc123"').replace('"speed": 8.0', '"speed": 5.0'))
+    save_sheet({"slime": heroi, "moeda": moeda}, tmp / "h.png")
+    checa(tres.read_text() == texto.replace("format=3", 'format=3 uid="uid://abc123"'),
+          "refazer a folha mantem o uid que as cenas usam")
+    alheio = '[gd_resource type="Resource" format=3]\n[resource]\nvida = 10\n'
+    tres.write_text(alheio)
+    antes = (tmp / "h.png").read_bytes()
+    r = cli("sheet", tmp / "moeda.sprite", "-o", tmp / "h.png")
+    checa(r.returncode == 1 and "--force" in r.stderr and tres.read_text() == alheio
+          and (tmp / "h.png").read_bytes() == antes, ".tres de outra coisa nao e sobrescrito, nem a folha")
+    r = cli("sheet", tmp / "moeda.sprite", "-o", tmp / "h.png", "--force")
+    checa(r.returncode == 0 and "SpriteFrames" in tres.read_text(), "sheet --force sobrescreve")
+    checa(da_erro(lambda s: save_sheet(s, tmp / "f.png"),
+                  {"a": Sprite.loads(CABECA + "@\n@anim b\n1\n"), "a_b": moeda}, "Godot"),
+          "duas animacoes com o mesmo nome dao erro")
 
     save_gif(heroi, tmp / "p.gif", "pulo", scale=3)
     gif, ok, tempos = Image.open(tmp / "p.gif"), True, []

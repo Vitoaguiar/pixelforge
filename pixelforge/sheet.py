@@ -1,9 +1,10 @@
-"""Folha de sprites (PNG + atlas JSON) e GIF para conferir a animacao."""
+"""Folha de sprites (PNG + atlas JSON + SpriteFrames do Godot) e GIF para conferir."""
 
 from __future__ import annotations
 
 import json
 import math
+import re
 from pathlib import Path
 
 from PIL import Image
@@ -81,12 +82,63 @@ def build_sheet(sprites: dict[str, Sprite], outline: str | None = None):
     return img, {"cell": [cw, ch], "animations": table, "frames": atlas}
 
 
-def save_sheet(sprites: dict[str, Sprite], path, outline: str | None = None) -> dict:
+# vai dentro do recurso como metadado: o editor do Godot descarta comentario ao
+# salvar, mas mantem isto
+TRES_MARK = 'metadata/pixelforge = "gerado pelo sheet"'
+
+
+def godot_frames(data: dict, image: str, uid: str | None = None) -> str:
+    """
+    Texto do SpriteFrames (.tres) para um AnimatedSprite2D.
+
+    O caminho da folha e relativo ao .tres, entao os dois podem ir para qualquer
+    pasta do projeto, desde que juntos. O quadro e a celula inteira, para o
+    desenho nao pular quando troca de animacao.
+    """
+    cw, ch = data["cell"]
+    anims = [(a["name"], a["fps"], a["loop"], [(c, a["row"], h) for c, h in enumerate(a["hold"])])
+             for a in data["animations"]]
+    # sprite parado vira animacao de um quadro, senao nao haveria como mostra-lo
+    moving = {f"{name}_{c}" for name, _, _, cells in anims for c, _, _ in cells}
+    for name, f in data["frames"].items():
+        if name not in moving:
+            anims.append((name, 1, False, [(f["frame"]["x"] // cw, f["frame"]["y"] // ch, 1)]))
+    names = [a[0] for a in anims]
+    for n in names:
+        if names.count(n) > 1:
+            raise ValueError(f"duas animacoes se chamariam {n!r} no Godot: renomeie um dos arquivos")
+
+    head = "[gd_resource type=\"SpriteFrames\" format=3" + (f' uid="{uid}"' if uid else "") + "]"
+    cuts, blocks = [], []
+    for name, fps, loop, cells in anims:
+        frames = []
+        for col, row, hold in cells:
+            cuts.append(f'[sub_resource type="AtlasTexture" id="c{col}_{row}"]\natlas = ExtResource("folha")\n'
+                        f"region = Rect2({col * cw}, {row * ch}, {cw}, {ch})\n")
+            frames.append(f'{{\n"duration": {hold}.0,\n"texture": SubResource("c{col}_{row}")\n}}')
+        blocks.append(f'{{\n"frames": [{", ".join(frames)}],\n"loop": {str(loop).lower()},\n'
+                      f'"name": &{json.dumps(name, ensure_ascii=False)},\n"speed": {fps}.0\n}}')
+    return (f'{head}\n\n[ext_resource type="Texture2D" path={json.dumps(image, ensure_ascii=False)} id="folha"]\n\n'
+            + "\n".join(cuts) + f"\n[resource]\nanimations = [{', '.join(blocks)}]\n{TRES_MARK}\n")
+
+
+def save_sheet(sprites: dict[str, Sprite], path, outline: str | None = None, force: bool = False) -> dict:
     path = Path(path)
     if path.suffix.lower() != ".png":
         raise ValueError(f"a folha e um .png, e nao {path.name}")
     img, data = build_sheet(sprites, outline)
+    tres = path.with_suffix(".tres")
+    old = tres.read_text(encoding="utf-8", errors="replace") if tres.exists() else ""
+    # .tres e a extensao de qualquer recurso do Godot: heroi.tres pode ser a vida
+    # e a forca do personagem, ou animacoes montadas a mao
+    if old and TRES_MARK not in old and not force:
+        raise ValueError(f"{tres} ja existe e nao foi feito pelo sheet: use -o com outro nome, "
+                         "ou --force para sobrescrever")
+    # as cenas apontam para o uid que o editor deu; sem ele, viram aviso no Godot
+    uid = re.match(r'\[gd_resource type="SpriteFrames"[^\]]*\buid="(uid://\w+)"', old)
+    frames = godot_frames(data, path.name, uid and uid[1])
     img.save(path)
+    tres.write_text(frames, encoding="utf-8", newline="\n")
 
     # uma linha por quadro: no git, da para ver qual quadro mudou
     def block(items: list[str]) -> str:
