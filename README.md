@@ -23,6 +23,30 @@ o  #4ade80
 pip install pillow numpy
 ```
 
+## A interface
+
+```bash
+python sprite.py ui
+```
+
+Ou dois cliques em `interface.bat`, no Windows. Abre no navegador, roda só no seu
+computador e não instala nada além do que já está acima.
+
+![A imagem da IA com a grade encontrada, ao lado do resultado](exemplos/interface.png)
+
+1. **Imagem**: solte ou cole a imagem da IA. À esquerda fica o original com as
+   linhas onde a grade cortou; à direita, o resultado. Mudar um ajuste refaz na
+   hora, e **Fixar para comparar** marca em rosa os pixels que mudaram.
+2. **Editar**: lápis, borracha, balde, conta-gotas, simetria e troca de cores. Em
+   **Texto** está o próprio arquivo `.sprite`.
+3. **Animar**: comece por uma animação pronta, ou arraste sobre uma parte do
+   desenho e mova com as setas. Cada quadro mostra a linha que vai para o arquivo.
+4. **Exportar**: `.sprite`, PNG, GIF ou a folha para o Godot, direto na pasta do
+   jogo. Se o arquivo já existe, pergunta antes.
+
+Os desenhos abertos ficam guardados no navegador, mas o que vale é o arquivo
+exportado: limpar os dados do navegador apaga os que não foram gravados.
+
 ## Os comandos
 
 ```bash
@@ -204,7 +228,7 @@ se mexe.
 
 ## Exemplos
 
-Testes: `python testes/teste.py` (141 verificações, sem framework).
+Testes: `python testes/teste.py` (173 verificações, sem framework).
 
 `exemplos/comparativo.png` mostra o caminho inteiro: grade escrita à mão →
 PNG → imagem "de IA" simulada (bloco 13,9px, blur, ruído e gradiente) →

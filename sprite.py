@@ -38,6 +38,7 @@ Comandos:
   pad     aumenta a grade em volta do desenho, renumerando as animacoes
   anim    acrescenta uma animacao pronta ao arquivo, para ajustar a mao
   sheet   junta sprites e animacoes numa folha PNG + atlas JSON + .tres do Godot
+  ui      abre a interface no navegador, para testar sem terminal
 """
 
 from __future__ import annotations
@@ -150,14 +151,7 @@ def cmd_mirror(a):
     if a.off:
         sp.mirror = False
     else:
-        half = (sp.width + 1) // 2
-        rows = [r.ljust(sp.width, TRANSPARENT) for r in sp.grid]
-        if a.side == "right":
-            rows = [r[::-1] for r in rows]
-        full = [r[:half] + r[:sp.width - half][::-1] for r in rows]
-        changed = sum(x != y for r, f in zip(sp.grid, full) for x, y in zip(r, f))
-        sp.grid, sp.mirror = full, True
-        print(f"  {changed} px mudaram para ficar simetrico", file=sys.stderr)
+        print(f"  {sp.fold(a.side)} px mudaram para ficar simetrico", file=sys.stderr)
     write_sprite(sp, a.out)
 
 
@@ -196,6 +190,11 @@ def cmd_sheet(a):
     w, h = data["cell"]
     print(f"{len(data['frames'])} quadros em celulas de {w}x{h}, "
           f"{len(data['animations'])} animacoes  ->  {a.out}, .json e .tres")
+
+
+def cmd_ui(a):
+    from pixelforge.server import run  # so quem usa a tela paga por carregar
+    run(a.port, not a.no_browser)
 
 
 def main():
@@ -275,6 +274,11 @@ def main():
     s.add_argument("-f", "--force", action="store_true",
                    help="sobrescreve um .tres que nao foi feito pelo sheet")
     s.set_defaults(func=cmd_sheet)
+
+    u = sub.add_parser("ui", help="abre a interface no navegador")
+    u.add_argument("--port", type=int, default=8765)
+    u.add_argument("--no-browser", action="store_true", help="so mostra o endereco")
+    u.set_defaults(func=cmd_ui)
 
     a = p.parse_args()
     try:

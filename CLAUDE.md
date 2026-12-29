@@ -1,9 +1,9 @@
 # PixelForge — contexto do projeto
 
-Ferramenta de linha de comando que cria sprites de jogo a partir de uma grade
-de caracteres: cada símbolo é uma cor, cada posição é um pixel. O arquivo
-`.sprite` é texto puro, então dá para versionar no git e corrigir um pixel na
-mão sem reprocessar a imagem inteira.
+Ferramenta de linha de comando, com uma interface no navegador, que cria sprites
+de jogo a partir de uma grade de caracteres: cada símbolo é uma cor, cada
+posição é um pixel. O arquivo `.sprite` é texto puro, então dá para versionar no
+git e corrigir um pixel na mão sem reprocessar a imagem inteira.
 
 O objetivo que move o projeto: **gerar uma vez e depois corrigir um detalhe
 sem gerar tudo de novo.** Qualquer mudança que torne o `.sprite` menos
@@ -20,6 +20,9 @@ pixelforge/
   palette.py       # --palette: ler .gpl/.hex/.sprite, OKLab, tons
   trace.py         # PNG -> grade
   sheet.py         # folha + atlas JSON + .tres do Godot, GIF
+  server.py        # interface: servidor local, JSON <-> Sprite, sem estado
+  ui/              # a tela: app.js (tudo), anim.js, view.js (canvas), store.js
+interface.bat      # dois cliques abrem a interface no Windows
 testes/teste.py    # testes de regressão, sem framework. python testes/teste.py
 exemplos/          # slime.sprite escrito à mão + saídas da demonstração
 ```
@@ -36,7 +39,8 @@ python sprite.py trace ia.png --bg auto --palette jogo.gpl   # ou .hex, .sprite
 python sprite.py preview heroi.sprite      # mostra colorido no terminal
 python sprite.py anim heroi.sprite parado  # escreve a @anim no arquivo
 python sprite.py sheet heroi.sprite -o heroi.png        # + heroi.json e heroi.tres
-python testes/teste.py                     # 141 verificações, sai 1 se falhar
+python sprite.py ui                        # interface no navegador
+python testes/teste.py                     # 173 verificações, sai 1 se falhar
 ```
 
 ## Decisões já tomadas (e por quê)
@@ -141,6 +145,24 @@ só acrescenta no fim, sem reescrever o resto.
 **O que é salvo não perde o que foi escrito à mão:** cor sem uso, comentário
 da paleta e da `@anim` sobrevivem ao `dumps`, e a quebra de linha é sempre LF.
 
+**A interface não tem regra própria.** Ler, traçar, animar e salvar passam sempre
+pelo Python: a tela manda o sprite em JSON e o servidor o relê do próprio
+`dumps`, com as mesmas conferências de um arquivo aberto. Só pintar e trocar
+cor acontecem no navegador, para não ter atraso. O servidor não guarda nada; os desenhos abertos
+ficam no IndexedDB, que é separado por porta. Por isso, abrir de novo leva à
+janela que já existe em vez de subir em outra porta.
+
+**O servidor confere `Host` e uma chave por sessão.** Qualquer site aberto em
+outra aba alcança o `127.0.0.1`, e a exportação grava arquivos.
+
+**Interface em HTML, CSS e JS puros, sem framework nem etapa de build.** É a mesma
+regra das dependências. O fundo é cinza neutro porque fundo colorido engana o
+olho na hora de julgar a cor do sprite.
+
+**O texto da tela tem acento, o do `.py` não.** As mensagens do Python também saem
+no terminal; `sentence()`, em `store.js`, põe os acentos ao mostrar. Palavra nova
+sem acento na tela entra na lista `ACCENTS`.
+
 ## Armadilha do parser
 
 `@` é ao mesmo tempo prefixo de seção (`@palette`, `@grid`) **e** um símbolo
@@ -171,6 +193,8 @@ o sprite era salvo mas não abria mais.
   saem errados. Caso raro; `--cols` e `--rows` resolvem na mão.
 - Quando o sprite encosta nas quatro bordas da imagem, o flood fill não tem
   por onde entrar e o fundo fica. Não tratado.
+- A interface não tem teste automático da tela no repositório, só do servidor: isso
+  pediria um navegador controlado, que é dependência nova.
 
 ## Próximo passo
 

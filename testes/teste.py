@@ -12,10 +12,17 @@ imagem de blocos de 13,9px. Se alguem simplificar detect_cell_size de novo,
 e aqui que isso aparece.
 """
 
+import base64
+import contextlib
+import io
 import json
 import re
 import subprocess
 import sys
+import threading
+import urllib.error
+import urllib.request
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +34,7 @@ sys.path.insert(0, str(RAIZ))
 from sprite import (RAMP, RAMP_LONG, Sprite, detect_cell_size,  # noqa: E402
                     load_palette, nearest_colors, oklab, parse_move, pose, preset,
                     save_gif, save_sheet, trace)
+from pixelforge.server import Server, run  # noqa: E402
 from pixelforge.trace import cell_color  # noqa: E402
 
 falhas: list[str] = []
@@ -590,6 +598,124 @@ def teste_folha(tmp: Path):
     checa(tempos == [250, 120, 250, 120, 250], "GIF respeita as duracoes")
 
 
+def teste_interface(tmp: Path):
+    print("\ninterface no navegador")
+    srv = Server(0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    def pede(caminho, dados=None, **cab):
+        cab = {"Host": f"127.0.0.1:{srv.server_port}", "X-Token": srv.token} | {k.replace("_", "-"): v for k, v in cab.items()}
+        corpo = None if dados is None else json.dumps(dados).encode()
+        try:
+            with urllib.request.urlopen(urllib.request.Request(srv.url + caminho, corpo, cab)) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    def api(acao, **dados):
+        status, corpo = pede("api/" + acao, dados)
+        return status, json.loads(corpo)
+
+    # qualquer site aberto em outra aba alcanca o 127.0.0.1, e a tela grava arquivos
+    novo = {"width": 2, "height": 2}
+    checa(pede("api/new", novo)[0] == 200, "a tela conversa com o servidor")
+    checa(pede("api/new", novo, X_Token="outro")[0] == 403 and pede("api/new", novo, X_Token="")[0] == 403,
+          "pedido sem a chave da tela e recusado")
+    checa(pede("api/new", novo, Host="site.com")[0] == 403 and pede("", Host="site.com")[0] == 403,
+          "pedido por outro endereco e recusado, e nao recebe a chave")
+    checa(srv.server_address[0] == "127.0.0.1", "so atende o proprio computador")
+    checa(srv.token in pede("")[1].decode() and all(pede(f)[0] == 200 for f in ("app.js", "app.css", "view.js", "store.js", "anim.js")),
+          "a pagina e os arquivos dela abrem")
+    checa(pede("../server.py")[0] == 404 and pede("..%2Fserver.py")[0] == 404, "nao entrega arquivo de fora da tela")
+
+    # a tela nao pode dar um resultado diferente do terminal
+    png = RAIZ / "exemplos" / "falsa_pixelart.png"
+    foto = "data:image/png;base64," + base64.b64encode(png.read_bytes()).decode()
+    st, r = api("trace", image=foto, name="slime", bg="auto")
+    checa(st == 200 and r["text"] == trace(png, bg="auto", name="slime").dumps(), "trace pela tela e igual ao do terminal")
+    checa([len(r["xs"]), len(r["ys"])] == [17, 17] and r["xs"] == sorted(r["xs"]) and abs(r["cell"][0] - 13.8) < 0.3,
+          "a tela recebe as linhas da grade e o tamanho do bloco")
+    st, r = api("trace", image=foto, name="slime", bg="auto", colors="2", cols="8", rows="8",
+                palette={"name": "p.hex", "text": "000000\n4ade80\nffffff\n"})
+    (tmp / "p.hex").write_text("000000\n4ade80\nffffff\n")
+    igual = trace(png, 8, 8, 2, "auto", "slime", load_palette(tmp / "p.hex"))
+    checa(st == 200 and r["text"] == igual.dumps(),
+          "os ajustes da tela chegam ao trace")
+    checa(len(r["warnings"]) > 0, "os avisos do trace aparecem na tela")
+    checa(api("trace", image="data:image/png;base64,bGl4bw==", name="x")[0] == 422, "imagem quebrada da erro, nao derruba")
+    st, r = api("trace", image=foto, name="x", cols="1000", rows="1000")
+    checa(st == 422 and "colunas e linhas" in r["error"], "grade absurda e recusada antes de travar")
+
+    # ida e volta: a tela devolve o sprite inteiro a cada mudanca
+    texto = Sprite.loads(CABECA.replace("@grid", "x #123456 ; sem uso\n@mirror even\n@grid")
+                         + "@o\no.\n@anim pulo 6 air once\n2 ; prepara\n1 y0:1,0\n").dumps()
+    st, r = api("open", text="\ufeff" + texto)
+    st2, r2 = api("sync", sprite=r["sprite"])
+    checa(st == st2 == 200 and r["text"] == r2["text"] == texto and "; sem uso" in texto and "; prepara" in texto
+          and "@mirror" in texto, "comentario, cor sem uso, simetria e @anim sobrevivem a tela")
+    checa([f["lost"] for f in r["frames"][0]] == [0, 1], "a tela sabe quantos pixels o quadro cortou")
+    heroi = (RAIZ / "exemplos" / "slime_animado.sprite").read_text(encoding="utf-8")
+    _, r = api("open", text=heroi, name="heroi")
+    sp = Sprite.loads(heroi)
+    checa([[f["grid"] for f in a] for a in r["frames"]] == [[q.grid for q in sp.frames(a)] for a in sp.anims]
+          and r["sprite"]["name"] == "heroi", "os quadros da tela sao os quadros da folha")
+    ruim = json.loads(json.dumps(r["sprite"]))
+    ruim["anims"][0]["name"] = "com espaco"
+    checa(api("sync", sprite=ruim)[0] == 422, "nome de animacao com espaco e recusado: nao daria para reler")
+    ruim["anims"] = []
+    ruim["palette"] = ruim["palette"][:1]
+    checa(api("sync", sprite=ruim)[0] == 422, "simbolo sem cor e recusado")
+    st, m = api("mirror", sprite=r["sprite"])
+    checa(m["sprite"]["mirror"] and m["changed"] == sum(a != b for x, y in zip(r["sprite"]["grid"], m["sprite"]["grid"])
+                                                      for a, b in zip(x, y)) > 0, "a simetria conta o que mudou")
+    checa(api("mirror", sprite=m["sprite"], off=True)[1]["sprite"]["grid"] == m["sprite"]["grid"], "desligar a simetria nao mexe no desenho")
+    _, cheio = api("open", text=CABECA + "@@\n@@\n")
+    st, e = api("preset", sprite=cheio["sprite"], preset="flutuar")
+    checa(st == 422 and "comando pad" in e["error"], "sem folga, a animacao pronta explica")  # a tela procura esse texto
+    _, folga = api("pad", sprite=cheio["sprite"], left=2, right=2, top=2, bottom=2)
+    checa(folga["size"] == [6, 6] and api("preset", sprite=folga["sprite"], preset="flutuar")[0] == 200, "com folga, entra")
+
+    # exportar: nada do que ja esta na pasta some sem perguntar
+    pasta = tmp / "jogo"
+    pasta.mkdir()
+    pedido = {"sprites": [r["sprite"]], "name": "heroi", "folder": str(pasta)}
+    checa(api("export", kind="sprite", **pedido)[1].get("saved") and Sprite.load(pasta / "heroi.sprite").dumps() == r["text"],
+          "grava o .sprite na pasta")
+    (pasta / "heroi.sprite").write_text("corrigido a mao")
+    st, e = api("export", kind="sprite", **pedido)
+    checa(e.get("exists") == ["heroi.sprite"] and (pasta / "heroi.sprite").read_text() == "corrigido a mao",
+          "arquivo que ja existe volta como pergunta")
+    checa("saved" in api("export", kind="sprite", force=True, **pedido)[1] and (pasta / "heroi.sprite").read_text() != "corrigido a mao",
+          "com a resposta, grava por cima")
+    (pasta / "heroi.png").write_bytes(b"imagem original")
+    checa(api("export", kind="sheet", **pedido)[1].get("exists") == ["heroi.png"] and not (pasta / "heroi.tres").exists(),
+          "a folha nao passa por cima da imagem original")
+    (pasta / "heroi.png").unlink()
+    api("export", kind="sheet", **pedido)
+    tres = (pasta / "heroi.tres").read_text(encoding="utf-8").replace("format=3", 'format=3 uid="uid://abc"')
+    (pasta / "heroi.tres").write_text(tres, encoding="utf-8")
+    checa("saved" in api("export", kind="sheet", **pedido)[1] and "uid://abc" in (pasta / "heroi.tres").read_text(encoding="utf-8"),
+          "refazer a propria folha nao pergunta e mantem o uid")
+    (pasta / "heroi.tres").write_text("[gd_resource type=\"Theme\"]")
+    checa("heroi.tres" in api("export", kind="sheet", **pedido)[1].get("exists", []), ".tres de outra coisa volta como pergunta")
+    fora = api("export", kind="png", **pedido | {"name": "../heroi: 2"})[1].get("saved")
+    checa(fora == [str(pasta / "_heroi_ 2.png")] and not (tmp / "heroi_ 2.png").exists(), "o nome do arquivo nao sai da pasta")
+    checa(api("export", kind="png", **pedido | {"folder": str(tmp / "nada")})[0] == 422, "pasta que nao existe da erro")
+    st, e = api("export", kind="sheet", sprites=[r["sprite"]] * 2, name="x")
+    checa(st == 422 and "se chamam heroi" in e["error"], "dois desenhos com o mesmo nome na folha dao erro")
+    _, e = api("export", kind="sheet", sprites=[r["sprite"]], name="heroi")
+    checa(sorted(zipfile.ZipFile(io.BytesIO(base64.b64decode(e["data"]))).namelist()) == ["heroi.json", "heroi.png", "heroi.tres"],
+          "baixar a folha traz os tres arquivos")
+    saida = io.StringIO()
+    with contextlib.redirect_stdout(saida):
+        outra = threading.Thread(target=run, args=(srv.server_port, False), daemon=True)
+        outra.start()
+        outra.join(10)
+    checa(not outra.is_alive() and "ja esta aberto" in saida.getvalue(), "abrir de novo usa a janela que ja existe")
+    srv.shutdown()
+    srv.server_close()
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -608,6 +734,7 @@ if __name__ == "__main__":
         teste_deslocamento()
         teste_anim(tmp)
         teste_folha(tmp)
+        teste_interface(tmp)
 
     print(f"\n{'-' * 48}")
     if falhas:

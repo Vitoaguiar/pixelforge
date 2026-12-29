@@ -161,19 +161,8 @@ def border_flood(small: np.ndarray) -> np.ndarray:
     return mask
 
 
-def trace(
-    path,
-    cols: int | None = None,
-    rows: int | None = None,
-    colors: int | None = None,
-    bg: str | None = None,
-    name: str = "sprite",
-    palette: dict[str, tuple] | None = None,
-) -> Sprite:
-    if colors is not None and colors < 1:
-        raise ValueError("--colors precisa ser pelo menos 1")
-    img = Image.open(path).convert("RGBA")
-    arr = np.array(img)
+def find_grid(arr: np.ndarray, cols: int | None = None, rows: int | None = None):
+    """Imagem RGBA -> (linhas em x, linhas em y, tamanho medido do bloco)."""
     # o que e transparente conta como branco: a cor escondida ali costuma ser
     # preta, e a borda de um contorno escuro sumiria
     alpha = arr[:, :, 3:] / 255
@@ -195,6 +184,23 @@ def trace(
 
     xs, ys = (cut_lines(np.abs(np.diff(flat, axis=ax)).sum(axis=(1 - ax, 2)), size, count)
               for ax, size, count in ((1, cw, cols), (0, ch, rows)))
+    return xs, ys, (cw, ch)
+
+
+def trace(
+    path,
+    cols: int | None = None,
+    rows: int | None = None,
+    colors: int | None = None,
+    bg: str | None = None,
+    name: str = "sprite",
+    palette: dict[str, tuple] | None = None,
+) -> Sprite:
+    if colors is not None and colors < 1:
+        raise ValueError("--colors precisa ser pelo menos 1")
+    img = Image.open(path).convert("RGBA")
+    arr = np.array(img)
+    xs, ys, (cw, ch) = find_grid(arr, cols, rows)
     if cols is None or rows is None:
         print(f"  bloco detectado: {cw:.1f}x{ch:.1f}px  ->  grade {len(xs) - 1}x{len(ys) - 1}",
               file=sys.stderr)

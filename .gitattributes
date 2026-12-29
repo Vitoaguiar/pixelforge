@@ -1,4 +1,5 @@
 # o .sprite e salvo sempre em LF; sem isto o git no Windows trocaria por CRLF
 * text=auto eol=lf
+*.bat text eol=crlf
 *.png binary
 *.gif binary

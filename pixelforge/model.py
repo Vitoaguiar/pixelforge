@@ -153,6 +153,17 @@ class Sprite:
             a.frames = [f._replace(moves=[m.renumber(left, top) for m in f.moves])
                         for f in a.frames]
 
+    def fold(self, side: str = "left") -> int:
+        """Espelha uma metade na outra. Retorna quantos pixels mudaram."""
+        half = (self.width + 1) // 2
+        rows = [r.ljust(self.width, TRANSPARENT) for r in self.grid]
+        if side == "right":
+            rows = [r[::-1] for r in rows]
+        full = [r[:half] + r[:self.width - half][::-1] for r in rows]
+        changed = sum(x != y for r, f in zip(self.grid, full) for x, y in zip(r, f))
+        self.grid, self.mirror = full, True
+        return changed
+
     # ---------- animacao ----------
     def frames(self, anim: Anim) -> list["Sprite"]:
         rows = [row.ljust(self.width, TRANSPARENT) for row in self.grid]
