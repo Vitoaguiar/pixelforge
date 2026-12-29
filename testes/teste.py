@@ -151,7 +151,7 @@ def teste_tons(tmp: Path):
     longe = [np.linalg.norm(reais - oklab(c[:3]), axis=1).min() for c in sp.palette.values() if c[3]]
     checa(len(longe) == 3 and max(longe) < 0.06, "--colors 3 escolhe 3 das 5 cores, sem inventar mistura")
 
-    print("\ntrace nao apaga um .sprite sem --force")
+    print("\ntrace e new nao apagam um .sprite sem --force")
     saida = tmp / "editado.sprite"
     saida.write_text(CABECA + "@o@\n", newline="\n")
     antes = saida.read_bytes()
@@ -165,6 +165,14 @@ def teste_tons(tmp: Path):
     checa(cli("trace", img).returncode == 1 and Sprite.load(tmp / "falsa.sprite").width == 3,
           "sem -o, o arquivo ao lado da imagem tambem fica protegido")
     (tmp / "falsa.sprite").unlink()
+
+    saida.write_bytes(antes)
+    r = cli("new", 4, 4, "-o", saida)
+    checa(r.returncode == 1 and "--force" in r.stderr and saida.read_bytes() == antes,
+          "new tambem recusa e nao toca no desenho")
+    r = cli("new", 4, 2, "-o", saida, "--force")
+    checa(r.returncode == 0 and Sprite.load(saida).grid == ["...."] * 2, "new --force recomeca em branco")
+    checa(cli("new", 4, 2, "-o", tmp / "inedito.sprite").returncode == 0, "new em arquivo novo nao pede --force")
 
 
 def teste_render(tmp: Path):

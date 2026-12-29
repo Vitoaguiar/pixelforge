@@ -71,7 +71,15 @@ o  #4ade80
 """
 
 
+def keep_existing(out, force: bool) -> None:
+    # o .sprite pode ter correcao e animacao feitas a mao, que nenhum comando refaz
+    if Path(out).exists() and not force:
+        raise ValueError(f"{out} ja existe: use --force para sobrescrever, ou -o com outro nome")
+
+
 def cmd_new(a):
+    if a.out:
+        keep_existing(a.out, a.force)
     head, cols = STARTER, a.width
     if a.palette:
         colors = [f"{s}  {format_color(c)}\n" for s, c in load_palette(a.palette).items()]
@@ -99,9 +107,7 @@ def cmd_render(a):
 
 def cmd_trace(a):
     out = Path(a.out or Path(a.src).with_suffix(".sprite"))
-    # o .sprite pode ter correcao e animacao feitas a mao, e o trace nao as refaz
-    if out.exists() and not a.force:
-        raise ValueError(f"{out} ja existe: use --force para sobrescrever, ou -o com outro nome")
+    keep_existing(out, a.force)
     sp = trace(a.src, cols=a.cols, rows=a.rows, colors=a.colors, bg=a.bg,
                name=Path(a.src).stem,
                palette=load_palette(a.palette) if a.palette else None)
@@ -204,6 +210,8 @@ def main():
     n.add_argument("-p", "--palette", help="comeca com as cores deste .gpl, .hex ou .sprite")
     n.add_argument("-m", "--mirror", action="store_true",
                    help="desenha so a metade esquerda; a direita e espelhada")
+    n.add_argument("-f", "--force", action="store_true",
+                   help="sobrescreve o .sprite que ja existe, com o desenho dele")
     n.set_defaults(func=cmd_new)
 
     r = sub.add_parser("render", help="grade -> PNG")

@@ -76,7 +76,7 @@ quatro passos.
 mais tons do que o limite, o `trace` avisa quantos encontrou.
 
 Se o `.sprite` de saída já existe, o `trace` para sem tocar nele, porque ali
-podem estar suas correções. `--force` sobrescreve.
+podem estar suas correções. `--force` sobrescreve. O `new` faz o mesmo.
 
 Os dois eixos são medidos separadamente. Se as medidas ficam em relação
 harmônica (2x, 3x), a maior é um sub-harmônico vindo do próprio desenho e a
@@ -184,7 +184,7 @@ se mexe.
 
 ## Exemplos
 
-Testes: `python testes/teste.py` (120 verificações, sem framework).
+Testes: `python testes/teste.py` (123 verificações, sem framework).
 
 `exemplos/comparativo.png` mostra o caminho inteiro: grade escrita à mão →
 PNG → imagem "de IA" simulada (bloco 13,9px, blur, ruído e gradiente) →

@@ -36,7 +36,7 @@ python sprite.py trace ia.png --bg auto --palette jogo.gpl   # ou .hex, .sprite
 python sprite.py preview heroi.sprite      # mostra colorido no terminal
 python sprite.py anim heroi.sprite parado  # escreve a @anim no arquivo
 python sprite.py sheet heroi.sprite -o heroi.png        # + heroi.json
-python testes/teste.py                     # 120 verificações, sai 1 se falhar
+python testes/teste.py                     # 123 verificações, sai 1 se falhar
 ```
 
 ## Decisões já tomadas (e por quê)
@@ -113,8 +113,9 @@ dá para cortar por grade fixa em qualquer motor. O `.json` junta dois formatos:
 `godot_frames.py` dela leem direto) e `frames`/`meta` é o atlas comum.
 
 **Comando que pode apagar desenho não grava sozinho.** `mirror` e `pad`
-mostram na tela e só gravam com `-o`. O `trace` recusa um `.sprite` que já
-existe, a não ser com `--force`: ali podem estar correções e `@anim`. O `anim` grava no próprio arquivo porque
+mostram na tela e só gravam com `-o`. O `trace` e o `new` recusam um
+`.sprite` que já existe, a não ser com `--force`: ali podem estar correções e
+`@anim`. O `anim` grava no próprio arquivo porque
 só acrescenta no fim, sem reescrever o resto.
 
 **O que é salvo não perde o que foi escrito à mão:** cor sem uso, comentário
