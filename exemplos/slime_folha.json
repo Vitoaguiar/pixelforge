@@ -1,0 +1,17 @@
+{
+  "cell": [16, 22],
+  "animations": [
+    {"name": "parado", "row": 0, "frames": 2, "fps": 8, "hold": [4, 4], "loop": true, "air": false},
+    {"name": "pulo", "row": 1, "frames": 5, "fps": 8, "hold": [2, 1, 2, 1, 2], "loop": true, "air": true}
+  ],
+  "frames": {
+    "parado_0": {"frame": {"x": 0, "y": 0, "w": 16, "h": 22}, "rotated": false, "trimmed": false, "spriteSourceSize": {"x": 0, "y": 0, "w": 16, "h": 22}, "sourceSize": {"w": 16, "h": 22}, "duration": 500},
+    "parado_1": {"frame": {"x": 16, "y": 0, "w": 16, "h": 22}, "rotated": false, "trimmed": false, "spriteSourceSize": {"x": 0, "y": 0, "w": 16, "h": 22}, "sourceSize": {"w": 16, "h": 22}, "duration": 500},
+    "pulo_0": {"frame": {"x": 0, "y": 22, "w": 16, "h": 22}, "rotated": false, "trimmed": false, "spriteSourceSize": {"x": 0, "y": 0, "w": 16, "h": 22}, "sourceSize": {"w": 16, "h": 22}, "duration": 250},
+    "pulo_1": {"frame": {"x": 16, "y": 22, "w": 16, "h": 22}, "rotated": false, "trimmed": false, "spriteSourceSize": {"x": 0, "y": 0, "w": 16, "h": 22}, "sourceSize": {"w": 16, "h": 22}, "duration": 125},
+    "pulo_2": {"frame": {"x": 32, "y": 22, "w": 16, "h": 22}, "rotated": false, "trimmed": false, "spriteSourceSize": {"x": 0, "y": 0, "w": 16, "h": 22}, "sourceSize": {"w": 16, "h": 22}, "duration": 250},
+    "pulo_3": {"frame": {"x": 48, "y": 22, "w": 16, "h": 22}, "rotated": false, "trimmed": false, "spriteSourceSize": {"x": 0, "y": 0, "w": 16, "h": 22}, "sourceSize": {"w": 16, "h": 22}, "duration": 125},
+    "pulo_4": {"frame": {"x": 64, "y": 22, "w": 16, "h": 22}, "rotated": false, "trimmed": false, "spriteSourceSize": {"x": 0, "y": 0, "w": 16, "h": 22}, "sourceSize": {"w": 16, "h": 22}, "duration": 250}
+  },
+  "meta": {"app": "PixelForge", "image": "slime_folha.png", "format": "RGBA8888", "size": {"w": 80, "h": 44}, "scale": "1"}
+}

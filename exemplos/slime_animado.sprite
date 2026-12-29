@@ -1,0 +1,40 @@
+@name  slime_animado
+@size  16x22
+@palette
+@  #14301f    ; 66 px
+T  #22a85a    ; 15 px
+o  #4ade80    ; 84 px
+:  #bbf7d0    ; 7 px
+.  none       ; 180 px
+@grid
+................
+................
+................
+................
+................
+................
+................
+......@@@@......
+....@@::oo@@....
+...@@::oooo@@...
+..@@::oooooo@@..
+.@@:ooooooooo@@.
+.@oo@@oooo@@oo@.
+.@oo@@oooo@@oo@.
+.@oooooooooooo@.
+.@ooooooooooTT@.
+.@oo@oooooo@oT@.
+.@ooo@@@@@@oTT@.
+.@ooooooooTTTT@.
+.@@ooooTTTTTT@@.
+..@@@@@@@@@@@@..
+................
+@anim  parado  8
+4
+4  y6-13:0,1
+@anim  pulo  8  air
+2  y0-17:0,1  y0-14:0,1  x0-7:-1,0  x8-15:1,0  ; achata e alarga, pegando impulso
+1  y0-14:0,-1  *:0,-2                          ; estica e sai do chao
+2  *:0,-4                                      ; no alto, forma normal
+1  y0-14:0,-1  *:0,-1                          ; desce esticado
+2  y0-13:0,1  x0-7:-1,0  x8-15:1,0             ; bate e achata

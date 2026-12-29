@@ -12,6 +12,7 @@ imagem de blocos de 13,9px. Se alguem simplificar detect_cell_size de novo,
 e aqui que isso aparece.
 """
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -23,7 +24,8 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 
 from sprite import (RAMP, RAMP_LONG, Sprite, detect_cell_size,  # noqa: E402
-                    load_palette, nearest_colors, oklab, trace)
+                    load_palette, nearest_colors, oklab, parse_move, pose, preset,
+                    save_gif, save_sheet, trace)
 
 falhas: list[str] = []
 
@@ -150,12 +152,17 @@ def grava_gpl(caminho: Path, cores: list[str], cabecalho="", alfa="") -> Path:
     return caminho
 
 
-def da_erro(caminho: Path, trecho: str) -> bool:
+def da_erro(funcao, arg, trecho: str) -> bool:
     try:
-        load_palette(caminho)
+        funcao(arg)
     except ValueError as e:
         return trecho in str(e)
     return False
+
+
+def cli(*args) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(RAIZ / "sprite.py"), *map(str, args)],
+                          capture_output=True, text=True)
 
 
 def teste_arquivo_de_paleta(tmp: Path):
@@ -181,10 +188,10 @@ def teste_arquivo_de_paleta(tmp: Path):
           "simbolos seguem a rampa escuro -> claro")
 
     (tmp / "ruim.gpl").write_text("GIMP Palette\n10 20 30\n10 2O 30\n")
-    checa(da_erro(tmp / "ruim.gpl", "linha 3"), "linha com erro de digitacao diz qual linha")
+    checa(da_erro(load_palette, tmp / "ruim.gpl", "linha 3"), "linha com erro de digitacao diz qual linha")
     (tmp / "vazia.hex").write_text("\n")
-    checa(da_erro(tmp / "vazia.hex", "nenhuma cor"), "paleta vazia da erro")
-    checa(da_erro(tmp / "p.txt", ".gpl"), "extensao desconhecida diz o que aceita")
+    checa(da_erro(load_palette, tmp / "vazia.hex", "nenhuma cor"), "paleta vazia da erro")
+    checa(da_erro(load_palette, tmp / "p.txt", ".gpl"), "extensao desconhecida diz o que aceita")
 
     # ";" ja esteve na rampa: o sprite era salvo e nao abria mais
     grandes = [f"{i * 3:02x}{255 - i * 3:02x}{i * 2:02x}" for i in range(64)]
@@ -268,12 +275,178 @@ def teste_paleta_travada(tmp: Path):
         checa(len(sp.palette) - 1 == n, f"--colors {n} limita os simbolos usados")
 
     saida = tmp / "cli.sprite"
-    r = subprocess.run([sys.executable, str(RAIZ / "sprite.py"), "trace", str(img), "--bg", "auto",
-                        "--palette", str(tmp / "db16.gpl"), "-o", str(saida)],
-                       capture_output=True, text=True)
+    r = cli("trace", img, "--bg", "auto", "--palette", tmp / "db16.gpl", "-o", saida)
     checa(r.returncode == 0 and "aviso:" in r.stderr
           and set(Sprite.load(saida).palette.values()) <= set(db16.values()) | {(0, 0, 0, 0)},
           "a flag --palette funciona pela linha de comando e avisa a colisao")
+
+
+CABECA = "@palette\n@ #000000\no #00ff00 ; corpo\n@grid\n"
+
+
+def move(linhas: list[str], *movimentos: str):
+    return pose(linhas, [parse_move(m) for m in movimentos])
+
+
+def teste_simetria(tmp: Path):
+    print("\nsimetria")
+    par = Sprite.loads("@mirror even\n" + CABECA + ".@o\n@oo\n")
+    checa(par.grid == [".@oo@.", "@oooo@"], "even: 3 colunas viram 6")
+    impar = Sprite.loads("@mirror odd\n" + CABECA + ".@o\n@oo\n")
+    checa(impar.grid == [".@o@.", "@ooo@"], "odd: a coluna do meio nao se repete")
+    for sp in (par, impar):
+        volta = Sprite.loads(sp.dumps())
+        checa(".@o\n@oo\n" in sp.dumps() and volta.grid == sp.grid,
+              f"largura {sp.width}: salva so a metade e reabre igual")
+    par.grid[0] = "@@oo@."
+    checa("@mirror" not in par.dumps() and Sprite.loads(par.dumps()).grid == par.grid,
+          "simetria quebrada no codigo salva a grade inteira, sem perder pixel")
+    checa(da_erro(Sprite.loads, "@mirror sim\n" + CABECA + "@\n", "even ou odd"),
+          "@mirror com valor errado diz o que aceita")
+
+    torto = tmp / "torto.sprite"
+    torto.write_text(CABECA + "@oo.\n@@o.\n")
+    cli("mirror", torto, "-o", tmp / "esq.sprite")
+    cli("mirror", torto, "--side", "right", "-o", tmp / "dir.sprite")
+    cli("mirror", tmp / "esq.sprite", "--off", "-o", tmp / "inteiro.sprite")
+    checa(Sprite.load(tmp / "esq.sprite").grid == ["@oo@", "@@@@"], "mirror copia a esquerda")
+    checa(Sprite.load(tmp / "dir.sprite").grid == [".oo.", ".oo."], "mirror --side right copia a direita")
+    checa("@oo@\n@@@@\n" in (tmp / "inteiro.sprite").read_text(), "mirror --off abre a grade inteira")
+    checa("; 5 px, corpo" not in Sprite.load(torto).dumps()
+          and ", corpo\n" in Sprite.load(tmp / "inteiro.sprite").dumps(),
+          "comentario da paleta sobrevive a salvar duas vezes")
+    novo = cli("new", 5, 1, "--mirror", "--palette", torto).stdout
+    checa("@mirror  odd" in novo and novo.endswith("@grid\n...\n") and "o  #00ff00" in novo,
+          "new --mirror --palette comeca com meia grade e as cores do jogo")
+
+
+def teste_deslocamento():
+    print("\ndeslocamento da grade")
+    corpo = ["....", ".@@.", ".oo.", ".o@.", "@@@@"]
+    checa(move(corpo, "y0-2:0,1")[0] == ["....", "....", ".@@.", ".oo.", "@@@@"],
+          "faixa que desce achata: some a linha onde ela chega, o pe nao mexe")
+    checa(move(corpo, "y0-2:0,-1")[0] == [".@@.", ".oo.", ".oo.", ".o@.", "@@@@"],
+          "faixa que sobe estica: repete a linha da emenda")
+    checa(move(["@oo@"], "x0-1:-1,0")[0] == ["ooo@"], "de lado vale a mesma regra")
+    checa(move(["oooo", "oooo", ".@.@", ".@.@"], "x0-3y2-3:0,-1")[0]
+          == ["oooo", ".@.@", ".@.@", "...."], "caixa de ponta a ponta conta como faixa")
+    checa(move(["oooo", "oooo", "@.@o", "@.@o"], "x0-2y2-3:0,-1")[0]
+          == ["oooo", "@o@o", "@.@o", "...o"], "pedaco menor passa por cima sem abrir buraco")
+    checa(move(corpo, "*:0,-2") == ([".oo.", ".o@.", "@@@@", "....", "...."], 2),
+          "o que sai da grade e contado")
+    checa(move(corpo, "y1:1,0")[0][1] == "..@@", "uma linha so, sem deixar rastro no lugar antigo")
+
+
+def teste_anim(tmp: Path):
+    print("\n@anim no arquivo")
+    slime = RAIZ / "exemplos" / "slime.sprite"
+    texto = slime.read_text() + ("@anim  andar  12  once  air\n2  y0-3:0,1  *:1,0  ; passo\n\n1\n"
+                                 "@anim  outra  8\n1\n")
+    sp = Sprite.loads(texto)
+    a = sp.anims[0]
+    checa((a.name, a.fps, a.loop, a.air, [f.hold for f in a.frames]) == ("andar", 12, False, True, [2, 1]),
+          "cabecalho e duracoes")
+    checa(sp.grid == Sprite.load(slime).grid, "a grade termina onde a @anim comeca")
+    checa(sp.dumps().endswith(texto[texto.index("@anim"):].replace("\n\n", "\n")),
+          "salvar escreve a animacao igual, com o comentario")
+
+    for linha, trecho in (("1 y0-16:0,1", "sai da grade"), ("1 y3-1:0,1", "sai da grade"),
+                          ("y0-3:0,1", "duracao"), ("1 linha3:0,1", "nao entendi"),
+                          ("", "sem nenhum quadro"), ("1\n@anim x\n1", "duas vezes")):
+        checa(da_erro(Sprite.loads, slime.read_text() + "@anim x\n" + linha + "\n", trecho),
+              f"erro claro para {linha!r}: {trecho}")
+
+    base = Sprite.load(slime)
+    quadros = [pose(base.grid, f.moves) for f in preset("parado", base.grid).frames]
+    parado = [q for q, _ in quadros]
+    checa(parado[0] == base.grid and parado[1][9:] == base.grid[9:] and parado[1] != base.grid,
+          "parado: o corpo desce e o pe fica")
+    checa([r for r in parado[1] if "@@oooo@@" in r] == base.grid[6:8], "parado: os olhos continuam inteiros")
+    checa(all(n == 0 for nome in ("parado", "flutuar", "dano")
+              for f in preset(nome, base.grid).frames for n in [pose(base.grid, f.moves)[1]]),
+          "nenhuma animacao pronta corta o desenho")
+    for nome in ("flutuar", "dano"):
+        checa(da_erro(lambda n: preset(n, ["@@"] * 6), nome, "pad"), f"{nome} sem folga manda usar o pad")
+
+    # corrigir um pixel no desenho tem que valer para todos os quadros
+    sp = Sprite.load(RAIZ / "exemplos" / "slime_animado.sprite")
+    n = [sum(r.count(":") for r in q.grid) for a in sp.anims for q in sp.frames(a)]
+    sp.grid[10] = sp.grid[10].replace("::", "oo")
+    m = [sum(r.count(":") for r in q.grid) for a in sp.anims for q in sp.frames(a)]
+    checa(all(x - y == 2 for x, y in zip(n, m)), "corrigir a grade corrige todos os quadros")
+
+    sp = Sprite.load(RAIZ / "exemplos" / "slime_animado.sprite")
+    antes = [q.grid for a in sp.anims for q in sp.frames(a)]
+    sp.pad(left=2, top=3, right=1, bottom=4)
+    depois = [q.grid for a in Sprite.loads(sp.dumps()).anims for q in sp.frames(a)]
+    checa(depois == [["." * 19] * 3 + [".." + r + "." for r in g] + ["." * 19] * 4 for g in antes],
+          "pad da folga e renumera as animacoes")
+
+    # o comando so acrescenta: o texto escrito a mao nao pode mudar
+    for fim in ("\n", "\r\n"):
+        arq = tmp / "mao.sprite"
+        antes = CABECA.replace("corpo", "corpo do bicho")
+        antes = (antes + "\n".join(Sprite.load(slime).grid).replace("T", "o").replace(":", "o")
+                 ).replace("\n", fim)
+        arq.write_bytes(antes.encode())
+        r = cli("anim", arq, "parado")
+        depois = arq.read_bytes().decode()
+        checa(r.returncode == 0 and depois == antes + fim + fim.join(["@anim  parado  8", "4", "4  y0-8:0,1", ""]),
+              f"comando anim acrescenta sem mexer no resto ({fim!r})")
+    r = cli("anim", arq, "parado")
+    checa(r.returncode == 1 and r.stderr.startswith("erro:") and "Traceback" not in r.stderr,
+          "repetir a animacao da erro curto, sem traceback")
+
+
+def teste_folha(tmp: Path):
+    print("\nfolha e atlas")
+    heroi = Sprite.load(RAIZ / "exemplos" / "slime_animado.sprite")
+    (tmp / "moeda.sprite").write_text(CABECA + "@@@\n@o@\n@@@\n")
+    moeda = Sprite.load(tmp / "moeda.sprite")
+
+    def confere(sprites):
+        save_sheet(sprites, tmp / "f.png")
+        folha, dados = Image.open(tmp / "f.png"), json.loads((tmp / "f.json").read_text(encoding="utf-8"))
+        recorte = {}
+        for k, v in dados["frames"].items():
+            q = v["frame"]
+            recorte[k] = np.array(folha.crop((q["x"], q["y"], q["x"] + q["w"], q["y"] + q["h"])))
+        return folha, dados, recorte
+
+    folha, dados, recorte = confere({"slime": heroi})
+    esperado = {f"{a.name}_{i}": q.to_array() for a in heroi.anims for i, q in enumerate(heroi.frames(a))}
+    checa(recorte.keys() == esperado.keys()
+          and all((recorte[k] == esperado[k]).all() for k in esperado), "cada quadro do atlas e o quadro certo")
+    checa(dados["cell"] == [16, 22] and folha.size == (5 * 16, 2 * 22), "uma animacao por linha, celulas iguais")
+    checa([(a["name"], a["row"], a["frames"], a["hold"], a["air"]) for a in dados["animations"]]
+          == [("parado", 0, 2, [4, 4], False), ("pulo", 1, 5, [2, 1, 2, 1, 2], True)],
+          "tabela com linha, quadros e duracoes")
+    checa(dados["frames"]["pulo_0"]["duration"] == 250, "duracao em milissegundos no atlas")
+
+    folha, dados, recorte = confere({"slime": heroi, "moeda": moeda, "outra": moeda})
+    checa({"slime_pulo_4", "moeda", "outra"} <= recorte.keys() and (recorte["outra"] == moeda.to_array()).all(),
+          "varios arquivos: nome do arquivo na frente, parados embaixo")
+    q = dados["frames"]["outra"]["frame"]
+    checa((q["y"] + q["h"], q["x"]) == (3 * 22, 16 + 6), "sprite menor pisa no chao da celula, no centro")
+    checa(np.array(folha)[:, :, 3].sum() == sum(r[:, :, 3].astype(int).sum() for r in recorte.values()),
+          "nada desenhado fora dos quadros")
+    checa(da_erro(lambda s: save_sheet(s, tmp / "f.png"),
+                  {"a": Sprite.loads(CABECA + "@\n@anim b\n1\n"), "a_b_0": moeda}, "dois quadros"),
+          "nome repetido no atlas da erro")
+
+    r = cli("sheet", str(tmp / "moe*.sprite"), "-o", tmp / "g.png")
+    checa(r.returncode == 0 and list(json.loads((tmp / "g.json").read_text())["frames"]) == ["moeda"],
+          "o comando sheet expande * sozinho (o PowerShell nao expande)")
+
+    save_gif(heroi, tmp / "p.gif", "pulo", scale=3)
+    gif, ok, tempos = Image.open(tmp / "p.gif"), True, []
+    for i, q in enumerate(heroi.frames(heroi.anims[1])):
+        gif.seek(i)
+        tempos.append(gif.info["duration"])
+        a, b = np.array(gif.convert("RGBA")), np.array(q.to_image(3))
+        ok &= bool(((a[:, :, 3] > 0) == (b[:, :, 3] > 0)).all() and (a[b[:, :, 3] > 0] == b[b[:, :, 3] > 0]).all())
+    checa(gif.n_frames == 5 and ok, "GIF tem os quadros com as cores e o fundo certos")
+    checa(tempos == [250, 120, 250, 120, 250], "GIF respeita as duracoes")
 
 
 if __name__ == "__main__":
@@ -288,6 +461,10 @@ if __name__ == "__main__":
         teste_arquivo_de_paleta(tmp)
         teste_cor_mais_proxima()
         teste_paleta_travada(tmp)
+        teste_simetria(tmp)
+        teste_deslocamento()
+        teste_anim(tmp)
+        teste_folha(tmp)
 
     print(f"\n{'-' * 48}")
     if falhas:

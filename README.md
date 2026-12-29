@@ -23,7 +23,7 @@ o  #4ade80
 pip install pillow numpy
 ```
 
-## Os quatro comandos
+## Os comandos
 
 ```bash
 # grade em branco para desenhar do zero
@@ -41,7 +41,15 @@ python sprite.py trace ia.png --bg auto --palette jogo.gpl
 # conferir no terminal, sem abrir editor de imagem
 python sprite.py preview heroi.sprite
 python sprite.py palette heroi.sprite
+
+# desenhar só metade; animar; juntar tudo numa folha para o motor
+python sprite.py new 16 16 --mirror --palette jogo.gpl -o heroi.sprite
+python sprite.py anim heroi.sprite parado
+python sprite.py render heroi.sprite -s 8 -o heroi.gif
+python sprite.py sheet heroi.sprite -o heroi.png
 ```
+
+`python sprite.py COMANDO --help` mostra as opções de cada um.
 
 ## Como o `trace` funciona
 
@@ -92,6 +100,66 @@ x  #6daa2c    ; 84 px
 A imagem sai com um verde só, mas a sombra continua marcada na grade. Para ela
 voltar, troque a cor de `]` por outra da paleta.
 
+## Animação
+
+O quadro não guarda pixels, guarda **o que se mexe** em relação ao desenho.
+Corrigir um pixel na `@grid` corrige todos os quadros de uma vez.
+
+```
+@anim  parado  8
+4
+4  y0-7:0,1
+```
+
+A primeira linha tem o nome e os quadros por segundo. Cada linha seguinte é um
+quadro: quanto ele dura (em quadros) e o que se move, na ordem escrita.
+
+| Escreve | Move |
+|---|---|
+| `*:0,-2` | o desenho todo, 2 para cima |
+| `y0-7:0,1` | linhas 0 a 7, 1 para baixo |
+| `x3-6y12-15:0,-1` | só essa caixa, 1 para cima |
+
+Os números são `x,y`: x cresce para a direita, y para baixo, contando do zero.
+`preview --ruler` mostra o desenho com linhas e colunas numeradas.
+
+- Faixa que **desce** achata o corpo; faixa que **sobe** estica, repetindo a
+  linha da emenda. Escolha uma linha lisa, longe dos olhos e da boca.
+- No cabeçalho, `once` toca uma vez só e `air` avisa que o pé sai do chão.
+- `;` abre comentário no fim da linha.
+
+`anim` escreve uma animação pronta no fim do arquivo, para você ajustar:
+`parado` (respira), `flutuar` e `dano` (tranco). Se faltar espaço para o
+movimento, `pad --top 6` aumenta a grade e renumera as animações.
+
+`exemplos/slime_animado.sprite` tem um pulo inteiro em 5 linhas, e
+`exemplos/slime_pulo.gif` mostra o resultado.
+
+## Folha para o motor
+
+`sheet` gera um PNG com uma animação por linha e um quadro por coluna, em
+células iguais. Sprites sem animação ficam nas linhas de baixo. O `.json` ao
+lado tem:
+
+- `cell` e `animations`: tamanho da célula, linha, quadros, fps e duração de
+  cada quadro
+- `frames` e `meta`: posição de cada quadro, no formato de atlas do
+  TexturePacker (JSON Hash)
+
+Com um arquivo só, a animação se chama `parado`; com vários, `heroi_parado`.
+
+## Simetria
+
+Com `@mirror  even`, a grade tem só a metade esquerda e a direita é espelhada.
+Com `odd`, a última coluna é o eixo e não se repete.
+
+- `new --mirror` começa um desenho assim
+- `mirror heroi.sprite` copia a metade esquerda para a direita (`--side right`
+  faz o contrário), útil para acertar um sprite de IA torto
+- `mirror --off` abre a grade inteira, para pôr um detalhe de um lado só
+
+`mirror` e `pad` mostram o resultado na tela; use `-o` para gravar.
+
 ## Corrigir um detalhe sem gerar tudo de novo
 
 Esse é o ponto do formato. Gere uma vez, trace para `.sprite`, depois edite o
@@ -109,7 +177,7 @@ se mexe.
 
 ## Exemplos
 
-Testes: `python testes/teste.py` (56 verificações, sem framework).
+Testes: `python testes/teste.py` (104 verificações, sem framework).
 
 `exemplos/comparativo.png` mostra o caminho inteiro: grade escrita à mão →
 PNG → imagem "de IA" simulada (bloco 13,9px, blur, ruído e gradiente) →
@@ -117,7 +185,8 @@ grade recuperada → mesma grade com os olhos trocados.
 
 ## Formato `.sprite`
 
-- seções começam com `@`: `@name`, `@size`, `@palette`, `@grid`
+- seções começam com `@`: `@name`, `@size`, `@palette`, `@grid` e, se
+  precisar, `@mirror` e `@anim`
 - na paleta, o **primeiro caractere da linha** é o símbolo; o resto é a cor.
   `@` também é um símbolo válido — a linha só vira cabeçalho quando a palavra
   depois do `@` é uma seção conhecida
@@ -127,6 +196,5 @@ grade recuperada → mesma grade com os olhos trocados.
 
 ## Próximos passos possíveis
 
-- empacotar frames em spritesheet com atlas JSON
-- simetria espelhada ao desenhar
-- gerar frames de animação a partir de deslocamentos da grade
+- agrupar por tom também no `trace` sem paleta
+- testar o `trace` com um conjunto de imagens reais de IA
