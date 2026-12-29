@@ -93,8 +93,8 @@ def find_tones(lab: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     Agrupa uma lista (N,3) de cores em tons. Retorna (indices, centros).
 
     Junta sempre o par mais proximo, ate sobrar so tom distinto. O corte
-    mediano do quantize nao serve aqui: ele divide por quantidade de pixels e
-    mistura cores diferentes antes de a paleta entrar.
+    mediano (Image.quantize) nao serve aqui: ele divide por quantidade de
+    pixels, entao parte uma cor grande em duas e mistura as pequenas.
     """
     cell = 0.02
     while True:
@@ -131,6 +131,19 @@ def nearest_colors(centers, size, pal_lab, limit: int | None = None) -> np.ndarr
         # sai a cor que menos faz falta, contando quantos pixels ela pinta
         keep.remove(min(keep, key=lambda k: size @ dist[:, [j for j in keep if j != k]].min(axis=1)))
     return np.array(keep)[dist[:, keep].argmin(axis=1)]
+
+
+def merge_tones(rgb: np.ndarray, limit: int) -> tuple[np.ndarray, list]:
+    """Agrupa uma lista (N,3) de cores em ate `limit` tons. Retorna (indices, tabela rgba)."""
+    tone, centers = find_tones(oklab(rgb))
+    kept, idx = np.unique(nearest_colors(centers, np.bincount(tone), centers, limit)[tone],
+                          return_inverse=True)
+    if len(kept) < len(centers):
+        print(f"  aviso: {len(centers)} tons no desenho, reduzidos a {len(kept)};"
+              " --colors maior mantem mais", file=sys.stderr)
+    # so os pixels do proprio tom: os que foram juntados a ele puxariam a cor
+    table = [(*np.median(rgb[tone == k], axis=0).round().astype(int).tolist(), 255) for k in kept]
+    return idx.reshape(-1), table
 
 
 def edge_step(lab: np.ndarray, a: np.ndarray, b: np.ndarray) -> float:

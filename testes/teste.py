@@ -124,6 +124,49 @@ def teste_roundtrip(tmp: Path):
     checa(len(sp.palette) - 1 <= 6, "respeita o limite de --colors")
 
 
+def teste_tons(tmp: Path):
+    print("\ntrace sem paleta agrupa por tom")
+    orig = Sprite.load(RAIZ / "exemplos" / "slime.sprite")
+    img = tmp / "falsa.png"
+    # no ultimo caso o blur e quase 1/4 do bloco: pixel escuro isolado no meio
+    # do claro (canto da boca) clareia de verdade e pode virar uma quinta cor
+    for bloco, resc, blur, extra in ((8, 1.0, 1.2, 0), (13, 1.07, 1.9, 0), (24, 1.0, 3.2, 0), (8, 1.0, 1.9, 1)):
+        nome = f"bloco {bloco * resc:.1f}px blur {blur}"
+        falsa_pixelart(orig.to_array(), bloco, resc, blur).save(img)
+        sp = trace(img, bg="auto")
+        pares = {(a, b) for ra, rb in zip(orig.grid, sp.grid) for a, b in zip(ra, rb)}
+        # o corte mediano devolvia 11 cores: o contorno saia em varios verdes
+        checa(len(orig.palette) <= len(sp.palette) <= len(orig.palette) + extra,
+              f"{nome}: {len(sp.palette) - 1} cores para as 4 do original")
+        checa(len(pares) == len(sp.palette), f"{nome}: nenhum simbolo mistura duas cores do original")
+        if not extra:
+            pior = max(np.linalg.norm(oklab(sp.palette[b][:3]) - oklab(orig.palette[a][:3]))
+                       for a, b in pares if a != ".")
+            checa(pior < 0.06, f"{nome}: as cores sao as do original ({pior:.3f})")
+
+    arte = sprite_ruidoso(24)
+    falsa_pixelart(arte, 13, 1.07).save(img)
+    sp = trace(img, colors=3, bg="auto")
+    reais = oklab(np.unique(arte[arte[:, :, 3] > 0][:, :3], axis=0))
+    longe = [np.linalg.norm(reais - oklab(c[:3]), axis=1).min() for c in sp.palette.values() if c[3]]
+    checa(len(longe) == 3 and max(longe) < 0.06, "--colors 3 escolhe 3 das 5 cores, sem inventar mistura")
+
+    print("\ntrace nao apaga um .sprite sem --force")
+    saida = tmp / "editado.sprite"
+    saida.write_text(CABECA + "@o@\n", newline="\n")
+    antes = saida.read_bytes()
+    r = cli("trace", img, "-o", saida)
+    checa(r.returncode == 1 and "--force" in r.stderr and "Traceback" not in r.stderr
+          and saida.read_bytes() == antes, "recusa, diz como forcar e nao toca no arquivo")
+    r = cli("trace", img, "--colors", 3, "--bg", "auto", "-o", saida, "--force")
+    checa(r.returncode == 0 and Sprite.load(saida).width == 24, "--force sobrescreve")
+    checa("5 tons" in r.stderr, "avisa quantos tons o desenho tem quando --colors corta")
+    (tmp / "falsa.sprite").write_text(CABECA + "@o@\n")
+    checa(cli("trace", img).returncode == 1 and Sprite.load(tmp / "falsa.sprite").width == 3,
+          "sem -o, o arquivo ao lado da imagem tambem fica protegido")
+    (tmp / "falsa.sprite").unlink()
+
+
 def teste_render(tmp: Path):
     print("\nrender")
     sp = Sprite.load(RAIZ / "exemplos" / "slime.sprite")
@@ -457,6 +500,7 @@ if __name__ == "__main__":
         teste_formato()
         teste_detector()
         teste_roundtrip(tmp)
+        teste_tons(tmp)
         teste_render(tmp)
         teste_arquivo_de_paleta(tmp)
         teste_cor_mais_proxima()

@@ -36,7 +36,7 @@ python sprite.py trace ia.png --bg auto --palette jogo.gpl   # ou .hex, .sprite
 python sprite.py preview heroi.sprite      # mostra colorido no terminal
 python sprite.py anim heroi.sprite parado  # escreve a @anim no arquivo
 python sprite.py sheet heroi.sprite -o heroi.png        # + heroi.json
-python testes/teste.py                     # 104 verificações, sai 1 se falhar
+python testes/teste.py                     # 120 verificações, sai 1 se falhar
 ```
 
 ## Decisões já tomadas (e por quê)
@@ -61,8 +61,15 @@ Sem isso, o slime dá 8 colunas em vez de 16 quando o bloco é pequeno.
 cor".** Senão um olho branco no meio do sprite vira buraco só porque o fundo
 também é claro.
 
-**A quantização roda só no sprite, depois do recorte do fundo.** Antes ela
+**A redução de cores roda só no sprite, depois do recorte do fundo.** Antes ela
 gastava duas entradas da paleta com variações do fundo.
+
+**Sem paleta, o `trace` também agrupa por tom (`merge_tones`), não pelo corte
+mediano do Pillow.** O corte mediano divide por quantidade de pixels: partia o
+contorno em vários verdes e misturava cores pequenas. Em sprites sintéticos de
+8 cores, os pixels com cor bem errada caem de 6,9% para 0,07%, e o slime volta com
+4 cores em vez de 11. `--colors` virou teto de verdade: não inventa cor para
+chegar no número. O preço está em "Limites conhecidos".
 
 **Cada bloco vira um pixel pela mediana do miolo (60% centrais)**, não pela
 média do bloco inteiro — a borda está borrada e contamina a cor.
@@ -70,8 +77,8 @@ média do bloco inteiro — a borda está borrada e contamina a cor.
 **Os símbolos saem de uma rampa escuro→claro (`RAMP`).** Assim a grade no
 arquivo de texto já lembra o desenho quando você abre o `.sprite`.
 
-**`--palette` mapeia o tom, não o pixel, e não passa pelo `quantize`.** Duas
-versões mais simples falharam na medição. Quantizar antes erra ~7% dos pixels,
+**`--palette` mapeia o tom, não o pixel, e não passa pelo corte
+mediano.** Duas versões mais simples falharam na medição. Quantizar antes erra ~7% dos pixels,
 porque o corte mediano mistura cores antes de a paleta entrar. Mapear pixel a
 pixel mancha: uma cor sólida que cai na fronteira entre duas entradas da
 paleta sai meio de uma, meio de outra (o contorno do slime saía em três cores
@@ -106,7 +113,8 @@ dá para cortar por grade fixa em qualquer motor. O `.json` junta dois formatos:
 `godot_frames.py` dela leem direto) e `frames`/`meta` é o atlas comum.
 
 **Comando que pode apagar desenho não grava sozinho.** `mirror` e `pad`
-mostram na tela e só gravam com `-o`. O `anim` grava no próprio arquivo porque
+mostram na tela e só gravam com `-o`. O `trace` recusa um `.sprite` que já
+existe, a não ser com `--force`: ali podem estar correções e `@anim`. O `anim` grava no próprio arquivo porque
 só acrescenta no fim, sem reescrever o resto.
 
 **O que é salvo não perde o que foi escrito à mão:** cor sem uso, comentário
@@ -126,11 +134,15 @@ o sprite era salvo mas não abria mais.
 
 ## Limites conhecidos
 
-- Gradiente de iluminação na imagem de origem faz uma cor sólida virar duas
-  entradas da paleta (o contorno do slime vira `#122e1d` de um lado e
-  `#183524` do outro). Contorno hoje: subir `--colors` ou travar a paleta com
-  `--palette`, que agrupa os dois tons. Normalizar a
-  iluminação antes da quantização resolveria de verdade.
+- Dois tons de propósito quase iguais (distância abaixo de `TONE`, como
+  `#a08378` e `#92776d`) saem como um só, e `--colors` não separa. Nenhum par da
+  PICO-8, Sweetie-16, DB16 ou DB32 chega tão perto. Sombra contínua sai em menos
+  faixas (~7, eram 12). Baixar o `TONE` traz de volta o contorno em duas cores.
+- Gradiente de iluminação a partir de uns ±15 níveis de um lado ao outro ainda
+  parte uma cor em duas (o slime sai com 5; com ±40, sai com 8). Normalizar a
+  iluminação antes de agrupar resolveria de verdade.
+- Com blur perto de 1/4 do bloco, um pixel escuro isolado no meio do claro
+  clareia na própria imagem e pode virar uma cor a mais (canto da boca do slime).
 - Blocos retangulares (largura ≠ altura) caem na regra de razão harmônica e
   saem errados. Caso raro; `--cols` e `--rows` resolvem na mão.
 - Quando o sprite encosta nas quatro bordas da imagem, o flood fill não tem
@@ -138,11 +150,10 @@ o sprite era salvo mas não abria mais.
 
 ## Próximo passo
 
-A lista combinada (paleta, folha, simetria, animação) acabou. Em aberto,
-esperando decisão: usar `find_tones` também no `trace` sem paleta. Em sprites
-sintéticos de 8 cores, os pixels com cor bem errada caem de 6,9% (quantização
-em 12) para 0,07%, e o contorno do slime sai numa cor só. Muda a saída padrão
-do comando, por isso não foi feito sem perguntar.
+A lista combinada (paleta, folha, simetria, animação) e o agrupamento por tom no
+`trace` livre estão prontos. Falta testar com imagens reais de IA (até aqui só
+sintéticas; `TONE` e `EDGE` foram calibrados nelas) e abrir a folha num motor de
+verdade.
 
 ## Estilo
 

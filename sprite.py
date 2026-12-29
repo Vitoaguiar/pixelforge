@@ -98,10 +98,13 @@ def cmd_render(a):
 
 
 def cmd_trace(a):
+    out = Path(a.out or Path(a.src).with_suffix(".sprite"))
+    # o .sprite pode ter correcao e animacao feitas a mao, e o trace nao as refaz
+    if out.exists() and not a.force:
+        raise ValueError(f"{out} ja existe: use --force para sobrescrever, ou -o com outro nome")
     sp = trace(a.src, cols=a.cols, rows=a.rows, colors=a.colors, bg=a.bg,
                name=Path(a.src).stem,
                palette=load_palette(a.palette) if a.palette else None)
-    out = a.out or str(Path(a.src).with_suffix(".sprite"))
     sp.save(out)
     print(f"{sp.width}x{sp.height}, {len(set(sp.palette.values())) - 1} cores  ->  {out}")
 
@@ -221,6 +224,8 @@ def main():
     t.add_argument("-p", "--palette",
                    help="usa so as cores deste arquivo: .gpl, .hex ou outro .sprite")
     t.add_argument("--bg", help='"auto" ou uma cor para virar transparente')
+    t.add_argument("-f", "--force", action="store_true",
+                   help="sobrescreve o .sprite que ja existe, com as edicoes dele")
     t.set_defaults(func=cmd_trace)
 
     v = sub.add_parser("preview", help="mostra a grade colorida no terminal")

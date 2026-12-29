@@ -9,7 +9,7 @@ from PIL import Image
 
 from .colors import RAMP, TRANSPARENT, luminance, parse_color
 from .model import Sprite
-from .palette import lock_colors
+from .palette import lock_colors, merge_tones
 
 
 def detect_cell_size(gray: np.ndarray, axis: int, max_cell: int = 64) -> float:
@@ -77,17 +77,6 @@ def downsample(arr: np.ndarray, cols: int, rows: int) -> np.ndarray:
             block = arr[ys[j]:max(ys[j] + 1, ys[j + 1]), xs[i]:max(xs[i] + 1, xs[i + 1])]
             out[j, i] = cell_color(block).round().clip(0, 255)
     return out
-
-
-def quantize(pixels: np.ndarray, colors: int) -> tuple[np.ndarray, list]:
-    """Reduz uma lista (N,3) de cores a K cores. Retorna (indices, tabela rgba)."""
-    img = Image.fromarray(pixels.reshape(-1, 1, 3).astype(np.uint8), "RGB")
-    pq = img.quantize(colors=colors, method=Image.Quantize.MEDIANCUT,
-                      dither=Image.Dither.NONE)
-    idx = np.array(pq, dtype=int).reshape(-1)
-    n = int(idx.max()) + 1
-    raw = pq.getpalette()[: n * 3]
-    return idx, [tuple(raw[i * 3:i * 3 + 3]) + (255,) for i in range(n)]
 
 
 def border_flood(small: np.ndarray, tol: float = 52.0) -> np.ndarray:
@@ -163,8 +152,8 @@ def trace(
         cells, used = lock_colors(small, mask, palette, colors)
         return Sprite(["".join(row) for row in cells], used, name)
 
-    # 2. quantiza SO o sprite, para nao gastar cores da paleta com o fundo
-    flat_idx, table = quantize(small[~mask][:, :3], colors or 12)
+    # 2. reduz as cores SO do sprite, para o fundo nao gastar entradas da paleta
+    flat_idx, table = merge_tones(small[~mask][:, :3], colors or 12)
     idx = np.full((rows, cols), -1, dtype=int)
     idx[~mask] = flat_idx
 

@@ -68,8 +68,15 @@ quatro passos.
 3. **Recorta o fundo** com flood fill a partir da borda, não por "toda célula
    dessa cor" — assim um olho branco no meio do sprite não vira buraco só
    porque o fundo também é claro.
-4. **Quantiza só o sprite** (o fundo já saiu) e distribui os símbolos numa
-   rampa escuro→claro, então a grade no arquivo de texto já lembra o desenho.
+4. **Agrupa o sprite em tons** (o fundo já saiu): cores quase iguais viram uma
+   só, a mediana do grupo. Os símbolos saem numa rampa escuro→claro, então a
+   grade no arquivo de texto já lembra o desenho.
+
+`--colors` é o máximo (padrão 12): um desenho de 4 cores sai com 4. Se ele tem
+mais tons do que o limite, o `trace` avisa quantos encontrou.
+
+Se o `.sprite` de saída já existe, o `trace` para sem tocar nele, porque ali
+podem estar suas correções. `--force` sobrescreve.
 
 Os dois eixos são medidos separadamente. Se as medidas ficam em relação
 harmônica (2x, 3x), a maior é um sub-harmônico vindo do próprio desenho e a
@@ -177,7 +184,7 @@ se mexe.
 
 ## Exemplos
 
-Testes: `python testes/teste.py` (104 verificações, sem framework).
+Testes: `python testes/teste.py` (120 verificações, sem framework).
 
 `exemplos/comparativo.png` mostra o caminho inteiro: grade escrita à mão →
 PNG → imagem "de IA" simulada (bloco 13,9px, blur, ruído e gradiente) →
@@ -196,5 +203,4 @@ grade recuperada → mesma grade com os olhos trocados.
 
 ## Próximos passos possíveis
 
-- agrupar por tom também no `trace` sem paleta
 - testar o `trace` com um conjunto de imagens reais de IA
