@@ -52,10 +52,33 @@ KINDS = {
     "objeto": ("subject", "", "same design, same colors, same proportions"),
     "rosto": ("character portrait", "portrait, head and shoulders", "same outfit, same colors, same proportions"),
 }
+# so o nome sai generico: "guerreira" vira um cavaleiro de capacete, e com cabelo e
+# roupa vira ela. O contorno nao esta aqui porque a IA nao obedece: sai sempre preto
+DETAILS = {
+    "personagem": {"cabelo": "cabelo {}", "roupa": "vestindo {}", "segura": "segurando {}", "cores": "cores {}"},
+    "objeto": {"material": "de {}", "cores": "cores {}"},
+    "rosto": {"cabelo": "cabelo {}", "roupa": "vestindo {}", "cores": "cores {}"},
+}
 VIEWS = {
     "lado": "side view, full profile facing right",
     "costas": "back view, seen from behind, only the back of the head is visible, the face is not visible",
 }
+
+
+def describe(text: str, kind: str = "personagem", details: dict | None = None) -> str:
+    """
+    Junta os campos da tela numa descricao so, a mesma que depois serve para virar.
+
+    Campo de outro tipo de desenho e ignorado: quem troca de guerreira para bau nao
+    quer um bau de cabelo ruivo.
+    """
+    parts = [text]
+    for name, form in DETAILS[kind].items():
+        value = " ".join(str((details or {}).get(name) or "").split())[:160].strip(" ,.;")
+        lead = form.split()[0]
+        if value:  # quem ja escreveu "cabelo ruivo" no campo do cabelo nao precisa de outro
+            parts.append(value if value.lower().startswith(lead + " ") else form.format(value))
+    return ", ".join(parts)
 
 
 def key_color(text: str, colors=()) -> str:

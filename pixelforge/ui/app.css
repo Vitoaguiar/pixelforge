@@ -133,6 +133,8 @@ figcaption em { font-style: normal; color: var(--changed); }
 .card b { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card.soon { align-content: start; }
 .card.soon .face { background: var(--stage); }
+#m-more .field:last-child:nth-child(odd) { grid-column: 1 / -1; }
+#m-clear { justify-self: start; margin-left: -9px; }
 #g-home { font-size: 12px; overflow-wrap: anywhere; }
 .hello { margin: auto; display: grid; justify-items: center; gap: 12px; text-align: center; }
 .hello h2 { font-size: 20px; }

@@ -32,7 +32,7 @@ from PIL import Image
 
 from .anim import PRESETS, Anim, pose, preset
 from .colors import RAMP_LONG, TRANSPARENT, format_color, parse_color
-from .gen import KINDS, Generator, backdrop, image_side, key_color, prompt, reference
+from .gen import KINDS, Generator, backdrop, describe, image_side, key_color, prompt, reference
 from .model import Sprite
 from .palette import load_palette
 from .sheet import TRES_MARK, save_gif, save_sheet
@@ -259,8 +259,12 @@ def do_generator(d: dict) -> dict:
 
 def do_draw(d: dict) -> dict:
     """So a imagem: quem a transforma em grade e o mesmo trace de qualquer outra."""
-    text, view = (" ".join((d.get(k) or "").split())[:600] for k in ("text", "view"))
+    # ao virar, o texto ja vem com os campos dentro, e por isso cabe mais
+    text, view = (" ".join((d.get(k) or "").split())[:1400] for k in ("text", "view"))
     kind = d.get("kind") if d.get("kind") in KINDS else "personagem"
+    text = text.strip(" ,.;")
+    if text and not view:
+        text = describe(text, kind, d.get("details"))
     ref, key, cells = None, key_color(text), int(d.get("cells") or 0)
     if view:
         sp = from_json(d["sprite"])
@@ -273,7 +277,7 @@ def do_draw(d: dict) -> dict:
     if not 1 <= cells <= 128:
         raise ValueError("a IA desenha em grades de ate 128 pixels de lado")
     png = GEN.draw(prompt(text, key, kind, view), image_side(cells), int(d["seed"]), ref)
-    return {"image": "data:image/png;base64," + base64.b64encode(png).decode(), "cells": cells,
+    return {"image": "data:image/png;base64," + base64.b64encode(png).decode(), "cells": cells, "text": text,
             "bg": "#%02x%02x%02x" % backdrop(png),
             # acima disso so aparecem pretos quase iguais, ruins de corrigir a mao
             "colors": 16 if cells <= 64 else 24}

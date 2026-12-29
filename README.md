@@ -66,14 +66,18 @@ usar outro lugar, defina a variável de ambiente `PIXELFORGE_IA` com o caminho a
 de baixar e de abrir a interface. Se cair no meio, rode de novo: ele continua. Para
 desinstalar, apague a pasta. Quem não baixar usa todo o resto normalmente.
 
-- **Descreva em português**, com as cores e o que a pessoa segura. Texto curto demais
-  sai genérico. Se uma palavra não for entendida, tente em inglês.
+- **Descreva em português.** Só o nome sai genérico: "guerreira" vira um cavaleiro de
+  capacete. Preencha cabelo, roupa, o que segura e cores, ou o material de um objeto, e
+  a frase é montada para você. Se uma palavra não for entendida, tente em inglês.
+- **O contorno sai sempre preto**: a IA ignora o pedido de outro. Dá para trocar a cor
+  dele na aba Editar.
 - **O primeiro desenho leva uns 40 segundos**, enquanto o gerador liga. Os outros
   levam uns 5.
 - **De lado, De costas e Outra pose** usam como modelo o desenho escolhido, com as
   correções que você já fez, e as mesmas cores e símbolos.
-- **Confira o resultado.** A IA às vezes esquece um acessório ou deixa uma sombra
-  no chão, que sai juntando a cor dela com o vazio na aba Editar.
+- **Confira o resultado.** De lado, às vezes ela vira só o rosto. Também pode esquecer
+  um acessório ou deixar uma sombra no chão, que sai juntando a cor dela com o vazio
+  na aba Editar.
 - **Ela não faz os quadros de uma animação**: pede-se um passo, e os quatro quadros
   saem na mesma pose. Para isso existe a aba Animar.
 
@@ -276,7 +280,7 @@ se mexe.
 
 ## Exemplos
 
-Testes: `python testes/teste.py` (236 verificações, sem framework).
+Testes: `python testes/teste.py` (244 verificações, sem framework).
 
 `exemplos/comparativo.png` mostra o caminho inteiro: grade escrita à mão →
 PNG → imagem "de IA" simulada (bloco 13,9px, blur, ruído e gradiente) →

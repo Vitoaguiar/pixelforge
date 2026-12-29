@@ -37,7 +37,7 @@ from sprite import (RAMP, RAMP_LONG, Sprite, detect_cell_size,  # noqa: E402
                     load_palette, nearest_colors, oklab, parse_move, pose, preset,
                     save_gif, save_sheet, trace)
 from pixelforge import server  # noqa: E402
-from pixelforge.gen import Generator, backdrop, image_side, install, key_color, prompt, reference  # noqa: E402
+from pixelforge.gen import DETAILS, KINDS, Generator, backdrop, describe, image_side, install, key_color, prompt, reference  # noqa: E402
 from pixelforge.server import Server, run  # noqa: E402
 from pixelforge.trace import border_flood, cell_color, choose_grid, downsample, drop_halo, find_grid  # noqa: E402
 
@@ -959,6 +959,15 @@ def teste_gerador(tmp: Path):
           and "pulando" in prompt("heroi", mag, view="pulando"), "virar repete a descricao, e aceita pose livre")
     checa("full body" in prompt("elfa", mag) and "full body" not in prompt("espada", mag, "objeto") + prompt("espada", mag, "objeto", "lado")
           and "portrait" in prompt("elfa", mag, "rosto"), "so personagem e pedido de corpo inteiro")
+    tudo = {"cabelo": " ruivo\n longo ", "roupa": "couro,", "segura": "uma lanca", "cores": "verde", "material": "gelo"}
+    checa(describe("guerreira", "personagem", tudo) == "guerreira, cabelo ruivo longo, vestindo couro, segurando uma lanca, cores verde",
+          "os campos viram uma frase, e o material nao entra num personagem")
+    checa(describe("espada", "objeto", tudo) == "espada, de gelo, cores verde"
+          and describe("pirata", "rosto", tudo) == "pirata, cabelo ruivo longo, vestindo couro, cores verde", "cada tipo usa so os campos dele")
+    checa(describe("gato") == describe("gato", "objeto", {"cores": " , ", "material": None, "x": "y"}) == "gato", "campo vazio ou desconhecido nao muda o pedido")
+    checa(describe("elfa", "personagem", {"cabelo": "Cabelo ruivo", "segura": "segurando um arco"}) == "elfa, Cabelo ruivo, segurando um arco"
+          and describe("caixa", "objeto", {"material": "dente"}) == "caixa, de dente", "a palavra do campo nao sai duas vezes")
+    checa(set(DETAILS) == set(KINDS) and len(describe("x", "personagem", dict.fromkeys(tudo, "a" * 999))) < 800, "todo tipo tem campos, e cada um tem limite")
     checa([image_side(n) for n in (16, 64, 96, 128)] == [256, 256, 384, 512], "tamanho da imagem para cada grade")
     sp = Sprite.loads(CABECA + "@@\n@.\n@@\n")
     a = np.array(Image.open(io.BytesIO(reference(sp, mag, 3))))
@@ -992,6 +1001,13 @@ def teste_gerador(tmp: Path):
         args = json.loads((casa / "args.json").read_text())
         server.do_draw({"text": "espada", "cells": 32, "seed": 1, "kind": "objeto"})
         checa("full body" not in json.loads((casa / "pedido.json").read_text())["prompt"], "o tipo escolhido chega ao pedido")
+        r = server.do_draw({"text": "fada, ", "cells": 32, "seed": 1, "details": {"cores": "rosa", "segura": "varinha"}})
+        pedido = json.loads((casa / "pedido.json").read_text())["prompt"]
+        checa(r["text"] == "fada, segurando varinha, cores rosa" and r["text"] in pedido and verde in pedido,
+              "os campos chegam ao pedido e contam para a cor do fundo")
+        v = server.do_draw({"text": r["text"], "view": "lado", "sprite": server.to_json(sp), "seed": 1, "details": {"cabelo": "loiro"}})
+        checa(v["text"] == r["text"] and r["text"] in json.loads((casa / "pedido.json").read_text())["prompt"], "virar repete a frase inteira, sem juntar de novo")
+        checa(da_erro(server.do_draw, {"text": " , ", "cells": 32, "seed": 1, "details": {"cores": "azul"}}, "escreva"), "so os campos, sem dizer o que e, nao basta")
         checa(args[args.index("--listen-ip") + 1] == "127.0.0.1", "o gerador so atende o proprio computador")
         checa(da_erro(server.do_draw, {"text": "", "cells": 32, "seed": 1}, "escreva") and da_erro(server.do_draw, {"text": "x", "cells": 500, "seed": 1}, "128"),
               "pedido vazio ou grade enorme sao recusados")

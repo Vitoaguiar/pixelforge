@@ -43,7 +43,7 @@ python sprite.py anim heroi.sprite parado  # escreve a @anim no arquivo
 python sprite.py sheet heroi.sprite -o heroi.png        # + heroi.json e heroi.tres
 python sprite.py ui                        # interface no navegador
 python sprite.py baixar-ia                 # 9 GB em ../pixelforge-ia, para a aba Criar
-python testes/teste.py                     # 236 verificações, sai 1 se falhar
+python testes/teste.py                     # 244 verificações, sai 1 se falhar
 ```
 
 ## Decisões já tomadas (e por quê)
@@ -203,6 +203,15 @@ de gelo numa pessoa, por isso existe o campo "O que é". Ao virar, repetir a
 descrição é o que mantém o escudo na mão. Imagem de 256 px serve para grade até 64: em
 imagem maior, o magenta vaza para a roupa. O ajuste (LoRA) de pixel art testado não mudou nada.
 
+**Os campos de cabelo, roupa e cores viram uma frase no Python (`describe`).** Com pedido
+curto, o modelo desenha mal: "mago" vira monge e "guerreira", um cavaleiro de capacete.
+Com o mesmo pedido detalhado, Z-Image Turbo e klein base não ganharam dele. A frase inteira
+fica guardada no desenho, porque é ela que se repete ao virar.
+
+**Não há campo de contorno, de propósito.** A IA desenha preto mesmo com "no outline", e a
+palavra apagou o rosto do gato. Feito depois, em cima da grade, também não serve: tirar o
+contorno quebra cajado e lança, e trocar pela cor vizinha leva de 16 a até 26 cores.
+
 **Virar usa o `.sprite` como modelo, não a imagem da IA.** Fica igual, e leva junto o que
 foi corrigido à mão. A vista nova sai travada na paleta do modelo.
 
@@ -249,8 +258,10 @@ o sprite era salvo mas não abria mais.
   quase da cor dele ainda some. O mesmo quando o desenho encosta na borda.
 - Quando o sprite encosta nas quatro bordas da imagem, o flood fill não tem
   por onde entrar e o fundo fica. Não tratado.
-- A IA não faz ciclo de animação: pedidos quatro quadros de andar, por texto e por
-  esqueleto desenhado, saíram na mesma pose. Sombra no chão ainda aparece às vezes e
+- O modelo em uso não faz ciclo de animação: pedidos quatro quadros de andar, por texto e por
+  esqueleto desenhado, saíram na mesma pose. O klein base com o ajuste
+  `svntax-dev/pixel_spritesheet_4walk_small_lora_v1` faz, só em 32×32 e sem o que o
+  personagem segura; testado e deixado de fora, porque são mais 4,4 GB. De lado, às vezes só o rosto vira. Sombra no chão ainda aparece às vezes e
   fica no sprite.
 - O gerador só foi testado no Windows com uma RTX 5060 de 8 GB.
 - A interface não tem teste automático da tela no repositório, só do servidor: isso
