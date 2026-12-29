@@ -228,7 +228,7 @@ def main():
     t.add_argument("--cols", type=int, help="largura da grade (detecta se omitido)")
     t.add_argument("--rows", type=int, help="altura da grade (detecta se omitido)")
     t.add_argument("-c", "--colors", type=int,
-                   help="maximo de cores (padrao: 12; com --palette, sem limite)")
+                   help="maximo de cores (padrao: quantas o desenho tiver)")
     t.add_argument("-p", "--palette",
                    help="usa so as cores deste arquivo: .gpl, .hex ou outro .sprite")
     t.add_argument("--bg", help='"auto" ou uma cor para virar transparente')

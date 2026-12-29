@@ -36,7 +36,7 @@ python sprite.py trace ia.png --bg auto --palette jogo.gpl   # ou .hex, .sprite
 python sprite.py preview heroi.sprite      # mostra colorido no terminal
 python sprite.py anim heroi.sprite parado  # escreve a @anim no arquivo
 python sprite.py sheet heroi.sprite -o heroi.png        # + heroi.json
-python testes/teste.py                     # 123 verificações, sai 1 se falhar
+python testes/teste.py                     # 135 verificações, sai 1 se falhar
 ```
 
 ## Decisões já tomadas (e por quê)
@@ -52,6 +52,13 @@ abaixo do bin, por isso o detector acerta bloco de 13,8px e não arredonda para
 14. Se for mexer aqui, rode `testes/teste.py` antes e depois: são 16 casos de
 bloco × blur × reescala torta.
 
+**A grade não tem passo fixo: `cut_lines` encaixa cada linha na borda.** Em
+imagem real de IA o bloco varia dentro do mesmo desenho (21 a 27px numa poção de
+bloco 24), e a grade uniforme escorregava até cortar blocos ao meio. A FFT
+continua dizendo o tamanho; uma programação dinâmica escolhe os cortes, pagando
+por fugir dele e ganhando pela força da borda. Erro de reconstrução nas três
+imagens reais testadas: 32 → 6, 16 → 8 e 33 → 13.
+
 **Os dois eixos são medidos separados e reconciliados por razão harmônica.**
 Se `max/min` fica perto de um inteiro (2x, 3x), a medida maior é um
 sub-harmônico vindo da simetria do próprio desenho, e a menor é a confiável.
@@ -59,7 +66,9 @@ Sem isso, o slime dá 8 colunas em vez de 16 quando o bloco é pequeno.
 
 **Fundo sai por flood fill a partir da borda, não por "toda célula dessa
 cor".** Senão um olho branco no meio do sprite vira buraco só porque o fundo
-também é claro.
+também é claro. A tolerância sai da variação do próprio fundo: o valor fixo (52)
+apagava contorno escuro em fundo preto. Se a borda já é transparente, não há
+flood, porque a cor escondida no transparente costuma ser preta.
 
 **A redução de cores roda só no sprite, depois do recorte do fundo.** Antes ela
 gastava duas entradas da paleta com variações do fundo.
@@ -69,10 +78,13 @@ mediano do Pillow.** O corte mediano divide por quantidade de pixels: partia o
 contorno em vários verdes e misturava cores pequenas. Em sprites sintéticos de
 8 cores, os pixels com cor bem errada caem de 6,9% para 0,07%, e o slime volta com
 4 cores em vez de 11. `--colors` virou teto de verdade: não inventa cor para
-chegar no número. O preço está em "Limites conhecidos".
+chegar no número. O padrão era 12 e agora é sem limite (até os símbolos da
+`RAMP`): arte real tem de 11 a 24 tons, e cortar trocava rosa por laranja. O preço está em "Limites conhecidos".
 
 **Cada bloco vira um pixel pela mediana do miolo (60% centrais)**, não pela
-média do bloco inteiro — a borda está borrada e contamina a cor.
+média do bloco inteiro — a borda está borrada e contamina a cor. Se o miolo tem
+duas cores (a grade cortou o bloco), vale o lado maior: a mediana inventava uma
+cor no meio.
 
 **Os símbolos saem de uma rampa escuro→claro (`RAMP`).** Assim a grade no
 arquivo de texto já lembra o desenho quando você abre o `.sprite`.
@@ -144,6 +156,9 @@ o sprite era salvo mas não abria mais.
   iluminação antes de agrupar resolveria de verdade.
 - Com blur perto de 1/4 do bloco, um pixel escuro isolado no meio do claro
   clareia na própria imagem e pode virar uma cor a mais (canto da boca do slime).
+- Imagem em que partes do desenho têm blocos de largura diferente (o bico e os
+  olhos do pato testado) não cabe em grade reta nenhuma: sobra acerto à mão.
+- Pixel da beirada com a cor do fundo (branco em fundo quase branco) sai junto.
 - Blocos retangulares (largura ≠ altura) caem na regra de razão harmônica e
   saem errados. Caso raro; `--cols` e `--rows` resolvem na mão.
 - Quando o sprite encosta nas quatro bordas da imagem, o flood fill não tem
@@ -151,10 +166,12 @@ o sprite era salvo mas não abria mais.
 
 ## Próximo passo
 
-A lista combinada (paleta, folha, simetria, animação) e o agrupamento por tom no
-`trace` livre estão prontos. Falta testar com imagens reais de IA (até aqui só
-sintéticas; `TONE` e `EDGE` foram calibrados nelas) e abrir a folha num motor de
-verdade.
+O motor é o Godot (4.8). A folha do `sheet` foi conferida nele: animações, fps,
+durações e pixels iguais. Falta o PixelForge escrever o `SpriteFrames` (`.tres`)
+sozinho; hoje quem converte é o `godot_frames.py` da skill `animar-sprites`.
+
+O `trace` foi testado com três imagens reais de IA. Mais imagens ajudam a
+calibrar `TONE`, `EDGE` e o custo do passo em `cut_lines`.
 
 ## Estilo
 

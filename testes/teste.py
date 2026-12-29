@@ -26,6 +26,7 @@ sys.path.insert(0, str(RAIZ))
 from sprite import (RAMP, RAMP_LONG, Sprite, detect_cell_size,  # noqa: E402
                     load_palette, nearest_colors, oklab, parse_move, pose, preset,
                     save_gif, save_sheet, trace)
+from pixelforge.trace import cell_color  # noqa: E402
 
 falhas: list[str] = []
 
@@ -173,6 +174,63 @@ def teste_tons(tmp: Path):
     r = cli("new", 4, 2, "-o", saida, "--force")
     checa(r.returncode == 0 and Sprite.load(saida).grid == ["...."] * 2, "new --force recomeca em branco")
     checa(cli("new", 4, 2, "-o", tmp / "inedito.sprite").returncode == 0, "new em arquivo novo nao pede --force")
+
+
+def grade_torta(arr, passos_x, passos_y, fundo, blur=1.2):
+    """Amplia com blocos de tamanho variado, como a IA faz de verdade."""
+    a = arr[:, :, 3:4] / 255.0
+    flat = arr[:, :, :3] * a + np.array(fundo, float) * (1 - a)
+    big = np.repeat(np.repeat(flat, passos_y, axis=0), passos_x, axis=1)
+    return Image.fromarray(big.astype(np.uint8), "RGB").filter(ImageFilter.GaussianBlur(blur))
+
+
+def teste_imagem_real(tmp: Path):
+    print("\ndefeitos vistos em imagens reais de IA")
+    rng = np.random.default_rng(5)
+    img = tmp / "torta.png"
+    arte = sprite_ruidoso(24)
+    alvo = arte[:, :, 3] > 0
+    for nome, passos in (("blocos de 21 a 27px ao acaso", rng.integers(21, 28, (2, 24))),
+                         ("blocos de 27px que viram 23px", np.array([[27] * 12 + [23] * 12] * 2))):
+        # fundo azul: o sprite tem branco na beirada, que num fundo claro sai junto
+        grade_torta(arte, *passos, (90, 140, 200)).save(img)
+        a = trace(img, bg="auto").to_array()
+        certo = a.shape == arte.shape and (np.abs(a[alvo].astype(int) - arte[alvo]).max(axis=1) < 24).mean()
+        checa(certo == 1, f"{nome}: a grade acompanha ({certo * 100:.0f}% dos pixels certos)")
+
+    slime = Sprite.load(RAIZ / "exemplos" / "slime.sprite")
+    falsa_pixelart(slime.to_array(), 13, 1.07).save(img)
+    for c, r in ((16, 16), (17, 15), (20, 11), (16, None), (None, 16)):
+        sp = trace(img, cols=c, rows=r)
+        checa((c or sp.width, r or sp.height) == (sp.width, sp.height), f"--cols {c} --rows {r} e obedecido")
+    checa(trace(img, cols=16, rows=16, bg="auto").to_array().shape == (16, 16, 4)
+          and len(trace(img, cols=16, rows=16, bg="auto").palette) == 5, "--cols e --rows dao o mesmo desenho")
+
+    # contorno (28, 20, 26) em fundo preto: a tolerancia fixa de 52 apagava
+    noite = Sprite(slime.grid, {**slime.palette, "@": (28, 20, 26, 255)})
+    vazio = [[c == "." for c in r] for r in slime.grid]
+    grade_torta(noite.to_array(), [13] * 16, [13] * 16, (0, 0, 0)).save(img)
+    sp = trace(img, bg="auto")
+    checa([[c == "." for c in r] for r in sp.grid] == vazio, "fundo preto nao leva o contorno escuro")
+    # contorno preto puro, a mesma cor que fica escondida no transparente
+    noite.palette["@"] = (0, 0, 0, 255)
+    limpo = np.kron(noite.to_array(), np.ones((13, 13, 1), np.uint8))
+    Image.fromarray(limpo, "RGBA").save(img)
+    sp = trace(img, bg="auto")
+    checa([[c == "." for c in r] for r in sp.grid] == vazio, "imagem ja transparente com --bg auto fica inteira")
+
+    meio = np.zeros((20, 20, 4), np.uint8)
+    meio[:] = (255, 214, 95, 255)
+    meio[:, :11] = (35, 15, 17, 255)
+    meio = np.array(Image.fromarray(meio, "RGBA").filter(ImageFilter.GaussianBlur(2)))
+    checa(np.abs(cell_color(meio) - (35, 15, 17, 255)).max() < 24, "bloco cortado ao meio fica com a cor do lado maior")
+
+    # 20 cores bem separadas: o limite padrao de 12 trocava rosa por laranja
+    cubo = [(r, g, b, 255) for r in (0, 120, 240) for g in (0, 120, 240) for b in (0, 120, 240)][:20]
+    muitas = np.zeros((14, 14, 4), np.uint8)
+    muitas[2:12, 2:12] = np.array([cubo[(x // 2 + 5 * (y // 2)) % 20] for y in range(10) for x in range(10)]).reshape(10, 10, 4)
+    grade_torta(muitas, [16] * 14, [16] * 14, (255, 255, 255)).save(img)
+    checa(len(trace(img, bg="auto").palette) - 1 == 20, "sem --colors, saem todas as cores do desenho")
 
 
 def teste_render(tmp: Path):
@@ -509,6 +567,7 @@ if __name__ == "__main__":
         teste_detector()
         teste_roundtrip(tmp)
         teste_tons(tmp)
+        teste_imagem_real(tmp)
         teste_render(tmp)
         teste_arquivo_de_paleta(tmp)
         teste_cor_mais_proxima()

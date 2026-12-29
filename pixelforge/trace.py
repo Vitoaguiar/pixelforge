@@ -59,37 +59,92 @@ def detect_cell_size(gray: np.ndarray, axis: int, max_cell: int = 64) -> float:
     return float(period)
 
 
+def cut_lines(edge: np.ndarray, cell: float, count: int | None = None) -> np.ndarray:
+    """
+    Posicoes das linhas da grade num eixo, encaixadas nas bordas da imagem.
+
+    O bloco da IA muda de tamanho dentro do mesmo desenho (21 a 27 px numa pocao
+    de bloco 24), e uma grade de passo fixo vai escorregando ate cortar os blocos
+    ao meio. Aqui cada passo pode fugir do tamanho medido, pagando por isso, e
+    ganha pela forca da borda em que cai. Onde nao ha borda, o passo e o medido.
+
+    edge[i] e a diferenca entre o pixel i e o i+1. Sem count, usa a quantidade de
+    linhas que encaixar melhor.
+    """
+    n = edge.size + 1
+    if cell < 4:  # bloco pequeno demais para haver o que encaixar
+        return np.linspace(0, n, (count or max(1, round(n / cell))) + 1).round().astype(int)
+    pull = np.zeros(n + 1)
+    # raiz e teto: sem isso um contorno comprido vale mais que dez detalhes
+    pull[1:n] = np.sqrt(np.minimum(edge / (np.percentile(edge, 99) + 1e-9), 1))
+    # a borda e borrada: errar por 1 px ainda vale
+    pull[1:n] = np.maximum(pull[1:n], 0.7 * np.maximum(pull[:n - 1], pull[2:]))
+
+    steps = np.arange(max(1, int(np.ceil(cell * 0.55))), int(cell * 1.45) + 1)
+    cost = 5.0 * ((steps - cell) / cell) ** 2
+    score = np.full(n + 1, -np.inf)  # melhor soma terminando em cada posicao
+    score[0] = 0
+    came, ends = [], []
+    for _ in range(count or n // steps[0]):
+        tries = np.full((steps.size, n + 1), -np.inf)
+        for k, s in enumerate(steps):
+            tries[k, s:] = score[:n + 1 - s] - cost[k]
+        came.append(tries.argmax(axis=0))
+        score = tries.max(axis=0) + pull
+        ends.append(score[n])
+    cells = count or int(np.argmax(ends)) + 1
+    if not np.isfinite(ends[cells - 1]):
+        return np.linspace(0, n, cells + 1).round().astype(int)
+    cuts = [n]
+    for back in reversed(came[:cells]):
+        cuts.append(cuts[-1] - steps[back[cuts[-1]]])
+    return np.array(cuts[::-1])
+
+
 def cell_color(block: np.ndarray) -> np.ndarray:
-    """Cor representativa de um bloco: mediana do miolo (ignora sangria de borda)."""
+    """
+    Cor representativa de um bloco: mediana do miolo (ignora sangria de borda).
+
+    Quando a linha da grade corta um bloco ao meio, a mediana inventaria uma cor
+    entre as duas (faixa marrom num olho preto sobre amarelo): vale o lado maior.
+    """
     h, w = block.shape[:2]
     my, mx = max(1, h // 5), max(1, w // 5)
     core = block[my:h - my, mx:w - mx] if h > 2 * my and w > 2 * mx else block
-    return np.median(core.reshape(-1, core.shape[-1]), axis=0)
+    core = core.reshape(-1, core.shape[-1])
+    lo, hi = np.percentile(core, (10, 90), axis=0)
+    c = int((hi - lo).argmax())
+    if hi[c] - lo[c] > 60:
+        high = core[:, c] > (lo[c] + hi[c]) / 2
+        core = core[high == (high.mean() >= 0.5)]
+    return np.median(core, axis=0)
 
 
-def downsample(arr: np.ndarray, cols: int, rows: int) -> np.ndarray:
-    h, w = arr.shape[:2]
-    out = np.zeros((rows, cols, arr.shape[2]), dtype=np.uint8)
-    ys = np.linspace(0, h, rows + 1).round().astype(int)
-    xs = np.linspace(0, w, cols + 1).round().astype(int)
-    for j in range(rows):
-        for i in range(cols):
+def downsample(arr: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
+    """Um pixel por bloco; xs e ys sao as linhas da grade."""
+    out = np.zeros((len(ys) - 1, len(xs) - 1, arr.shape[2]), dtype=np.uint8)
+    for j in range(len(ys) - 1):
+        for i in range(len(xs) - 1):
             block = arr[ys[j]:max(ys[j] + 1, ys[j + 1]), xs[i]:max(xs[i] + 1, xs[i + 1])]
             out[j, i] = cell_color(block).round().clip(0, 255)
     return out
 
 
-def border_flood(small: np.ndarray, tol: float = 52.0) -> np.ndarray:
+def border_flood(small: np.ndarray) -> np.ndarray:
     """
     Fundo = o que esta ligado a borda e tem a cor da borda.
     Flood fill em vez de "toda celula dessa cor": assim um olho branco no
     meio do sprite nao vira buraco so porque o fundo tambem e claro.
+
+    A tolerancia sai do proprio fundo: com um valor fixo, um fundo preto liso
+    levava junto o contorno escuro do personagem.
     """
     rows, cols = small.shape[:2]
     rgb = small[:, :, :3].astype(float)
     edge = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
     seed = np.median(edge, axis=0)
-    close = np.linalg.norm(rgb - seed, axis=2) < tol
+    spread = np.percentile(np.linalg.norm(edge - seed, axis=1), 95)
+    close = np.linalg.norm(rgb - seed, axis=2) < np.clip(3 * spread, 14, 52)
 
     mask = np.zeros((rows, cols), bool)
     stack = [(0, x) for x in range(cols)] + [(rows - 1, x) for x in range(cols)]
@@ -119,29 +174,40 @@ def trace(
         raise ValueError("--colors precisa ser pelo menos 1")
     img = Image.open(path).convert("RGBA")
     arr = np.array(img)
-    gray = arr[:, :, :3].mean(axis=2)
+    # o que e transparente conta como branco: a cor escondida ali costuma ser
+    # preta, e a borda de um contorno escuro sumiria
+    alpha = arr[:, :, 3:] / 255
+    flat = arr[:, :, :3] * alpha + 255 * (1 - alpha)
+    gray = flat.mean(axis=2)
+    cw, ch = arr.shape[1] / (cols or 1), arr.shape[0] / (rows or 1)
 
     if cols is None or rows is None:
-        cw = detect_cell_size(gray, axis=1)   # bordas verticais -> largura
-        ch = detect_cell_size(gray, axis=0)   # bordas horizontais -> altura
+        found_w = detect_cell_size(gray, axis=1)   # bordas verticais -> largura
+        found_h = detect_cell_size(gray, axis=0)   # bordas horizontais -> altura
         # blocos de pixel art sao quadrados. Se as duas medidas estao em
         # relacao harmonica (1x, 2x, 3x), a maior e um sub-harmonico vindo
         # do proprio desenho: a menor e a confiavel.
-        if min(cw, ch) > 1:
-            ratio = max(cw, ch) / min(cw, ch)
+        if min(found_w, found_h) > 1:
+            ratio = max(found_w, found_h) / min(found_w, found_h)
             if abs(ratio - round(ratio)) < 0.12:
-                cw = ch = min(cw, ch)
-        cols = cols or max(1, round(arr.shape[1] / cw))
-        rows = rows or max(1, round(arr.shape[0] / ch))
-        print(f"  bloco detectado: {cw:.1f}x{ch:.1f}px  ->  grade {cols}x{rows}",
-              file=sys.stderr)
+                found_w = found_h = min(found_w, found_h)
+        cw, ch = cw if cols else found_w, ch if rows else found_h
 
-    small = downsample(arr, cols, rows)
+    xs, ys = (cut_lines(np.abs(np.diff(flat, axis=ax)).sum(axis=(1 - ax, 2)), size, count)
+              for ax, size, count in ((1, cw, cols), (0, ch, rows)))
+    if cols is None or rows is None:
+        print(f"  bloco detectado: {cw:.1f}x{ch:.1f}px  ->  grade {len(xs) - 1}x{len(ys) - 1}",
+              file=sys.stderr)
+    small = downsample(arr, xs, ys)
+    rows, cols = small.shape[:2]
 
     # 1. o que e fundo: canal alfa original e/ou a cor pedida/detectada
     mask = small[:, :, 3] < 128
+    rim = np.concatenate([mask[0], mask[-1], mask[:, 0], mask[:, -1]])
     if bg == "auto":
-        mask |= border_flood(small)
+        # borda ja transparente: o fundo ja saiu, e o flood comeria o contorno
+        if rim.mean() < 0.5:
+            mask |= border_flood(small)
     elif bg:
         target = np.array(parse_color(bg)[:3], dtype=float)
         mask |= np.linalg.norm(small[:, :, :3].astype(float) - target, axis=2) < 52
@@ -153,14 +219,12 @@ def trace(
         return Sprite(["".join(row) for row in cells], used, name)
 
     # 2. reduz as cores SO do sprite, para o fundo nao gastar entradas da paleta
-    flat_idx, table = merge_tones(small[~mask][:, :3], colors or 12)
+    flat_idx, table = merge_tones(small[~mask][:, :3], min(colors or len(RAMP), len(RAMP)))
     idx = np.full((rows, cols), -1, dtype=int)
     idx[~mask] = flat_idx
 
     # 3. simbolos pela rampa escuro -> claro: a grade ja "parece" o desenho
     present = sorted(set(flat_idx.tolist()), key=lambda i: luminance(table[i]))
-    if len(present) > len(RAMP):
-        raise ValueError(f"cores demais ({len(present)}); use --colors menor")
     sym_of = {ci: RAMP[k] for k, ci in enumerate(present)}
 
     palette = {TRANSPARENT: (0, 0, 0, 0)}

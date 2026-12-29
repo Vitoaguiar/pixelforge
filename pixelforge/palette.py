@@ -139,8 +139,7 @@ def merge_tones(rgb: np.ndarray, limit: int) -> tuple[np.ndarray, list]:
     kept, idx = np.unique(nearest_colors(centers, np.bincount(tone), centers, limit)[tone],
                           return_inverse=True)
     if len(kept) < len(centers):
-        print(f"  aviso: {len(centers)} tons no desenho, reduzidos a {len(kept)};"
-              " --colors maior mantem mais", file=sys.stderr)
+        print(f"  aviso: {len(centers)} tons no desenho, reduzidos a {len(kept)}", file=sys.stderr)
     # so os pixels do proprio tom: os que foram juntados a ele puxariam a cor
     table = [(*np.median(rgb[tone == k], axis=0).round().astype(int).tolist(), 255) for k in kept]
     return idx.reshape(-1), table

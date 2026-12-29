@@ -55,7 +55,7 @@ python sprite.py sheet heroi.sprite -o heroi.png
 
 Imagem de IA "pixelada" não é pixel art: os blocos têm tamanho quebrado,
 bordas borradas e centenas de cores quase iguais. O `trace` desfaz isso em
-quatro passos.
+cinco passos.
 
 1. **Acha o tamanho do bloco.** Soma o gradiente em cada eixo e procura a
    periodicidade no espectro (FFT). As bordas dos blocos formam um pente de
@@ -63,17 +63,20 @@ quatro passos.
    harmônicos, nunca abaixo dela — por isso escolhemos a *menor* frequência
    forte. Interpolação parabólica dá resolução abaixo do bin, então o bloco
    pode ser 13,8px e não 14.
-2. **Reduz cada bloco a um pixel** pela mediana do miolo (os 60% centrais),
+2. **Encaixa a grade nas bordas.** O bloco da IA muda de tamanho dentro do mesmo
+   desenho, então cada linha da grade procura a borda mais próxima em vez de
+   andar em passo fixo.
+3. **Reduz cada bloco a um pixel** pela mediana do miolo (os 60% centrais),
    ignorando a sangria das bordas borradas.
-3. **Recorta o fundo** com flood fill a partir da borda, não por "toda célula
+4. **Recorta o fundo** com flood fill a partir da borda, não por "toda célula
    dessa cor" — assim um olho branco no meio do sprite não vira buraco só
    porque o fundo também é claro.
-4. **Agrupa o sprite em tons** (o fundo já saiu): cores quase iguais viram uma
+5. **Agrupa o sprite em tons** (o fundo já saiu): cores quase iguais viram uma
    só, a mediana do grupo. Os símbolos saem numa rampa escuro→claro, então a
    grade no arquivo de texto já lembra o desenho.
 
-`--colors` é o máximo (padrão 12): um desenho de 4 cores sai com 4. Se ele tem
-mais tons do que o limite, o `trace` avisa quantos encontrou.
+Sem `--colors`, saem quantas cores o desenho tiver. Com ele, esse é o máximo, e o
+`trace` avisa quantos tons encontrou quando precisa cortar.
 
 Se o `.sprite` de saída já existe, o `trace` para sem tocar nele, porque ali
 podem estar suas correções. `--force` sobrescreve. O `new` faz o mesmo.
@@ -184,7 +187,7 @@ se mexe.
 
 ## Exemplos
 
-Testes: `python testes/teste.py` (123 verificações, sem framework).
+Testes: `python testes/teste.py` (135 verificações, sem framework).
 
 `exemplos/comparativo.png` mostra o caminho inteiro: grade escrita à mão →
 PNG → imagem "de IA" simulada (bloco 13,9px, blur, ruído e gradiente) →
@@ -203,4 +206,4 @@ grade recuperada → mesma grade com os olhos trocados.
 
 ## Próximos passos possíveis
 
-- testar o `trace` com um conjunto de imagens reais de IA
+- testar o `trace` com mais imagens reais de IA
