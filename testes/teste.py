@@ -37,7 +37,8 @@ from sprite import (RAMP, RAMP_LONG, Sprite, detect_cell_size,  # noqa: E402
                     load_palette, nearest_colors, oklab, parse_move, pose, preset,
                     save_gif, save_sheet, trace)
 from pixelforge import server  # noqa: E402
-from pixelforge.gen import DETAILS, KINDS, Generator, backdrop, describe, image_side, install, key_color, prompt, reference  # noqa: E402
+from pixelforge.gen import (DETAILS, KINDS, Generator, armed_right, backdrop, describe,  # noqa: E402
+                            flip, image_side, install, key_color, prompt, reference, right_view, to_png)
 from pixelforge.server import Server, run  # noqa: E402
 from pixelforge.trace import border_flood, cell_color, choose_grid, downsample, drop_halo, find_grid  # noqa: E402
 
@@ -922,9 +923,13 @@ class H(BaseHTTPRequestHandler):
         d = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         (casa / "pedido.json").write_text(json.dumps(d))
         if "queda" in d["prompt"]: os._exit(3)
-        n = d["width"]
-        img = Image.new("RGB", (n, n), (52, 240, 20) if "#00FF00" in d["prompt"] else (250, 20, 240))
-        ImageDraw.Draw(img).rectangle((n // 4, n // 4, n * 3 // 4 - 1, n * 3 // 4 - 1), (30, 90, 220), (0, 0, 0), n // 32)
+        w, n = d["width"], d["height"]
+        img = Image.new("RGB", (w, n), (52, 240, 20) if "#00FF00" in d["prompt"] else (250, 20, 240))
+        for x in range(0, w, n):
+            ImageDraw.Draw(img).rectangle((x + n // 4, n // 4, x + n * 3 // 4 - 1, n * 3 // 4 - 1), (30, 90, 220), (0, 0, 0), n // 32)
+        if w > n:  # folha de duas vistas: a linha no meio, e a "arma" a esquerda da segunda
+            ImageDraw.Draw(img).rectangle((n - 4, 0, n + 3, n), (255, 255, 255))
+            ImageDraw.Draw(img).rectangle((n + n // 8, n // 2, n + n // 4 - 1, n // 2 + n // 8 - 1), (220, 30, 30))
         b = io.BytesIO(); img.save(b, "PNG")
         r = json.dumps({"images": [base64.b64encode(b.getvalue()).decode()]}).encode()
         self.send_response(200); self.send_header("Content-Length", str(len(r))); self.end_headers(); self.wfile.write(r)
@@ -943,6 +948,35 @@ def espera(cond, segundos=10) -> bool:
     while not (ok := cond()) and time.monotonic() < fim:
         time.sleep(0.05)
     return ok
+
+
+def teste_perfil():
+    print("\nperfil tirado da folha de duas vistas")
+    mag = "magenta #FF00FF"
+    tem = {t: "in front" in prompt(t, mag, "personagem", "lado") for t in ("ninja", "elfa, segurando um arco", "mago com Lan\u00e7a", "barco", "")}
+    checa(tem == {"ninja": False, "elfa, segurando um arco": True, "mago com Lan\u00e7a": True, "barco": False, "": True},
+          "so fala em itens quem segura algo, ou quem nao tem descricao")
+    checa("in front" not in prompt("espada", mag, "objeto", "lado") and "facing left" in prompt("elfa", mag, view="lado"), "objeto nao segura nada")
+    checa([armed_right(Sprite.loads(CABECA + g)) for g in (".@@..\n@@@..\n", "..@@.\n.@@@@\n.@@..\n", ".@@@.\n.@@@.\n")] == [False, True, False],
+          "acha de que lado esta a arma")
+
+    def corta(*caixas):
+        folha = np.full((64, 128, 3), (250, 20, 240), np.uint8)
+        for x0, x1, y0, y1, cor in caixas:
+            folha[y0:y1, x0:x1] = cor
+        a = np.array(Image.open(io.BytesIO(right_view(to_png(folha)))))
+        assert a.shape == (64, 64, 3)
+        return a, [tuple(int(v) for v in f(np.nonzero((a == c).all(axis=2))[1])) for c in ((0, 0, 200), (200, 0, 0)) for f in (lambda x: (x.min(), x.max()) if len(x) else (-1, -1),)]
+    azul, verm, branco, frente = (0, 0, 200), (200, 0, 0), (255, 255, 255), (20, 44, 10, 60, (0, 90, 0))
+    checa(corta(frente, (90, 110, 10, 60, azul))[1][0] == (22, 41), "o perfil fica no meio do quadrado")
+    a, onde = corta(frente, (62, 66, 0, 64, branco), (90, 110, 10, 60, azul))
+    checa(onde[0] == (22, 41) and not (a == branco).all(axis=2).any(), "a linha entre as vistas some, mesmo passando do meio")
+    checa(corta(frente, (58, 118, 10, 60, azul))[1][0] == (2, 61), "desenho largo que passa do meio sai inteiro")
+    checa(corta((10, 70, 10, 60, (0, 90, 0)), (80, 100, 10, 60, azul))[1][0] == (22, 41), "a frente que passa do meio nao vem junto")
+    checa(corta(frente, (80, 82, 0, 64, verm), (82, 110, 10, 60, azul))[1] == [(19, 46), (17, 18)], "lanca de cima a baixo nao e a linha do meio")
+    a, _ = corta(frente)
+    checa((a == (250, 20, 240)).all(), "sem a segunda vista, sai so o fundo")
+    checa(flip(flip(to_png(a))) == to_png(a), "espelhar duas vezes volta ao mesmo")
 
 
 def teste_gerador(tmp: Path):
@@ -994,10 +1028,20 @@ def teste_gerador(tmp: Path):
         checa(t["size"] == [32, 32] and len(t["sprite"]["palette"]) == 3
               and sum(c != "." for row in t["sprite"]["grid"] for c in row) == 256, "a imagem vira grade pelo trace de sempre")
         pid = int((casa / "pid").read_text())
-        r = server.do_draw({"text": "gato", "view": "lado", "sprite": server.to_json(sp), "seed": 1})
+        r = server.do_draw({"text": "gato", "view": "costas", "sprite": server.to_json(sp), "seed": 1})
         pedido = json.loads((casa / "pedido.json").read_text())
         checa(r["cells"] == 3 and base64.b64decode(pedido["extra_images"][0]) == reference(sp, mag, 3)
               and int((casa / "pid").read_text()) == pid, "virar manda o sprite como modelo, sem ligar outro gerador")
+        r = server.do_draw({"text": "gato", "view": "lado", "sprite": server.to_json(sp), "seed": 1})
+        pedido = json.loads((casa / "pedido.json").read_text())
+        checa((pedido["width"], pedido["height"]) == (512, 256) and base64.b64decode(pedido["extra_images"][0]) == flip(reference(sp, mag, 3)),
+              "de lado pede uma folha de duas vistas, com a arma do modelo a esquerda")
+        a = np.array(Image.open(io.BytesIO(base64.b64decode(r["image"].partition(",")[2])))).astype(int)
+        arma = np.nonzero((np.abs(a - (220, 30, 30)).sum(axis=2) < 30).any(axis=0))[0]
+        checa(a.shape == (256, 256, 3) and len(arma) == 32 and arma.min() > 170 and not (a.min(axis=2) > 200).any(),
+              "e devolve so o perfil, olhando para a direita e sem a linha do meio")
+        vazio = Sprite(["..", ".."], {".": (0, 0, 0, 0)}, "vazio")
+        checa(da_erro(server.do_draw, {"text": "x", "view": "lado", "sprite": server.to_json(vazio), "seed": 1}, "vazia"), "grade vazia nao tem o que virar")
         args = json.loads((casa / "args.json").read_text())
         server.do_draw({"text": "espada", "cells": 32, "seed": 1, "kind": "objeto"})
         checa("full body" not in json.loads((casa / "pedido.json").read_text())["prompt"], "o tipo escolhido chega ao pedido")
@@ -1083,6 +1127,7 @@ if __name__ == "__main__":
         teste_anim(tmp)
         teste_folha(tmp)
         teste_interface(tmp)
+        teste_perfil()
         teste_gerador(tmp)
 
     print(f"\n{'-' * 48}")

@@ -74,10 +74,12 @@ desinstalar, apague a pasta. Quem não baixar usa todo o resto normalmente.
 - **O primeiro desenho leva uns 40 segundos**, enquanto o gerador liga. Os outros
   levam uns 5.
 - **De lado, De costas e Outra pose** usam como modelo o desenho escolhido, com as
-  correções que você já fez, e as mesmas cores e símbolos.
-- **Confira o resultado.** De lado, às vezes ela vira só o rosto. Também pode esquecer
-  um acessório ou deixar uma sombra no chão, que sai juntando a cor dela com o vazio
-  na aba Editar.
+  correções que você já fez, e as mesmas cores e símbolos. **De lado** sai sempre
+  olhando para a direita, que é o que o motor do jogo espelha para o outro lado.
+- **Desenho que veio de um arquivo** não tem descrição guardada. Diga o que ele é antes
+  de virar: sem isso, uma fada perde as asas.
+- **Confira o resultado.** A IA pode esquecer um acessório ou deixar uma sombra no chão,
+  que sai juntando a cor dela com o vazio na aba Editar.
 - **Ela não faz os quadros de uma animação**: pede-se um passo, e os quatro quadros
   saem na mesma pose. Para isso existe a aba Animar.
 
@@ -280,7 +282,7 @@ se mexe.
 
 ## Exemplos
 
-Testes: `python testes/teste.py` (244 verificações, sem framework).
+Testes: `python testes/teste.py` (257 verificações, sem framework).
 
 `exemplos/comparativo.png` mostra o caminho inteiro: grade escrita à mão →
 PNG → imagem "de IA" simulada (bloco 13,9px, blur, ruído e gradiente) →

@@ -1,7 +1,7 @@
 // Etapa Criar: pede o desenho a IA e entrega a imagem ao mesmo caminho de qualquer
 // outra. Por isso tudo o que sai daqui abre, corrige e refaz como uma imagem solta na tela.
 
-import { $, api, esc, icon, toast } from './store.js';
+import { $, api, esc, icon, keep, toast } from './store.js';
 import { thumb } from './view.js';
 
 const KINDS = { personagem: 'Personagem, corpo inteiro', objeto: 'Bicho, objeto ou cenário', rosto: 'Rosto de personagem' };
@@ -9,6 +9,7 @@ const KINDS = { personagem: 'Personagem, corpo inteiro', objeto: 'Bicho, objeto 
 const FIELDS = { cabelo: ['Cabelo', 'ruivo, longo e solto'], roupa: ['Roupa', 'capa e botas'], segura: ['O que segura', 'uma lança'], material: ['Feito de', 'gelo'], cores: ['Cores principais', 'verde e marrom'] };
 const HAS = { personagem: ['cabelo', 'roupa', 'segura', 'cores'], objeto: ['material', 'cores'], rosto: ['cabelo', 'roupa', 'cores'] };
 const NAMES = { personagem: 'guerreira', objeto: 'espada', rosto: 'pirata' };
+const OPTIONS = Object.entries(KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
 const SAMPLES = [
   { kind: 'personagem', text: 'cavaleiro', roupa: 'armadura prateada e capa vermelha', segura: 'espada e escudo azul' },
   { kind: 'personagem', text: 'guerreira elfa', cabelo: 'ruivo e longo', roupa: 'armadura de couro', segura: 'um arco' },
@@ -29,7 +30,7 @@ panel.innerHTML = `
     <p class="help">No terminal, na pasta do PixelForge, rode:</p><p><code>python sprite.py baixar-ia</code></p>
     <p class="help">Vai para <code id="g-home"></code>.</p><button id="g-again">Já instalei, procurar de novo</button></div>
   <form class="group" id="make"><h2>Novo desenho</h2>
-    <div class="field"><label for="m-kind">O que é</label><select id="m-kind">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+    <div class="field"><label for="m-kind">O que é</label><select id="m-kind">${OPTIONS}</select></div>
     <div class="field"><label for="m-text">O que desenhar</label>
       <textarea id="m-text" rows="2" maxlength="600" aria-describedby="h-text"></textarea>
       <p class="help" id="h-text">Só o nome costuma sair genérico. Preencha abaixo o que importa para você.</p></div>
@@ -43,6 +44,9 @@ panel.innerHTML = `
     <p class="help" id="m-wait" role="status"></p></form>
   <form class="group" id="turn"><h2>Virar ou mudar a pose</h2>
     <p class="help" id="t-who"></p>
+    <div class="field" id="t-what"><label for="t-about">O que é este desenho</label><select id="t-kind" aria-label="Tipo deste desenho">${OPTIONS}</select>
+      <input type="text" id="t-about" maxlength="600" placeholder="fada de vestido rosa com asas" aria-describedby="h-about">
+      <p class="help" id="h-about">Sem isto, a IA pode perder partes, como as asas.</p></div>
     <div class="two"><button type="button" data-view="lado">De lado</button><button type="button" data-view="costas">De costas</button></div>
     <div class="field"><label for="t-pose">Outra pose</label><div class="row"><input type="text" id="t-pose" maxlength="200" placeholder="erguendo o escudo"><button>Fazer</button></div></div>
     <p class="help">Confira os detalhes: a IA às vezes esquece um acessório.</p></form>
@@ -96,7 +100,7 @@ function turn(view) {
   const family = it.gen?.family || it.id;
   const of = it.gen?.of || it.name;  // virar o que ja foi virado nao vira heroi-lado-costas
   draw({
-    family, key: it.gen?.key, text: it.gen?.text || '', kind: it.gen?.kind, view, of, name: `${of}-${VIEWS.includes(view) ? view : 'pose'}`,
+    family, key: it.gen?.key, text: it.gen?.text || it.about || '', kind: it.gen?.kind || it.kind || 'personagem', view, of, name: `${of}-${VIEWS.includes(view) ? view : 'pose'}`,
     ask: { sprite: it.sprite }, opts: lock(it),  // as mesmas cores, com os mesmos simbolos
   });
 }
@@ -161,6 +165,9 @@ export const create = {
       $('#m-pal').innerHTML = `<option value="">Qualquer cor</option>${items.filter((i) => i.sprite).map((i) => `<option value="${i.id}">As de ${esc(i.name)}</option>`).join('')}`;
       $('#m-pal').value = M.pal;
     }
+    $('#t-what').hidden = !!cur?.gen?.text;  // so quem veio de um arquivo nao tem descricao
+    $('#t-kind').value = cur?.kind || 'personagem';
+    if ($('#t-about') !== document.activeElement) $('#t-about').value = cur?.about || '';
     $('#t-who').innerHTML = cur ? `A IA usa <b>${esc(cur.name)}</b> como modelo, do jeito que está agora, com as suas correções.` : '';
     const { job } = G;
     const more = job && job.count - job.done > 1;
@@ -174,6 +181,8 @@ export const create = {
 };
 
 panel.addEventListener('input', (e) => {
+  const own = { 't-about': 'about', 't-kind': 'kind' }[e.target.id];
+  if (own) { app.S.cur[own] = e.target.value; return keep(app.S.cur); }
   const key = e.target.id.replace('m-', '');
   if (!(key in M)) return;
   M[key] = key === 'cells' || key === 'count' ? +e.target.value : e.target.value;

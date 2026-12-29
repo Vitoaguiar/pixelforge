@@ -59,8 +59,8 @@ DETAILS = {
     "objeto": {"material": "de {}", "cores": "cores {}"},
     "rosto": {"cabelo": "cabelo {}", "roupa": "vestindo {}", "cores": "cores {}"},
 }
+HOLDS = re.compile(r"segura|empunh|holding|\b(espada|escudo|lan[c\u00e7]a|arco|cajado|machado|varinha|adaga|martelo)s?\b", re.I)
 VIEWS = {
-    "lado": "side view, full profile facing right",
     "costas": "back view, seen from behind, only the back of the head is visible, the face is not visible",
 }
 
@@ -106,6 +106,11 @@ def prompt(text: str, key: str, kind: str = "personagem", view: str = "") -> str
         return f"pixel art sprite, {text}, {frame}game asset, {back}"
     # sem repetir a descricao, o escudo e a vassoura somem quando o personagem vira
     who = f" ({text})" if text else ""
+    if view == "lado":
+        # sem isto a lanca some; mas em quem nao segura nada, isto inventa uma arma
+        hold = ", holding the items in front of the body" if kind == "personagem" and (not text or HOLDS.search(text)) else ""
+        return (f"pixel art {noun} turnaround sheet, two views of the same {noun}{who}, {same}, {frame}standing still: "
+                f"front view on the left half, strict side profile facing left{hold} on the right half, {back}")
     return f"same pixel art {noun}{who}, {same}, {frame}now in {VIEWS.get(view, view)}, {back}"
 
 
@@ -125,6 +130,64 @@ def reference(sp, key: str, cells: int) -> bytes:
     side = image_side(cells)
     img.convert("RGB").resize((side, side), Image.NEAREST).save(out, "PNG")
     return out.getvalue()
+
+
+def armed_right(sp) -> bool:
+    """O que o personagem segura sai para a direita do desenho? E o lado que vai mais longe do meio."""
+    xs = np.nonzero(sp.to_array()[:, :, 3])[1]
+    mid = np.median(xs)
+    return bool(xs.max() - mid > 1.15 * (mid - xs.min()))
+
+
+def draw_side(gen: "Generator", ask: str, sp, key: str, cells: int, seed: int) -> bytes:
+    """
+    Perfil olhando para a direita, tirado de uma folha com duas vistas.
+
+    Pedindo so o perfil, a IA copia o modelo ponto por ponto e vira so o rosto. Com
+    a frente desenhada ao lado, ela nao tem como copiar. Quem manda no lado do olhar
+    e a arma, nao o pedido, e contra ela a espada some: por isso a arma vai sempre
+    para a esquerda, e o resultado e espelhado.
+    """
+    ref = reference(sp, key, cells)
+    if armed_right(sp):
+        ref = flip(ref)
+    return flip(right_view(gen.draw(ask, image_side(cells), seed, ref, width=2 * image_side(cells))))
+
+
+def right_view(sheet: bytes) -> bytes:
+    """
+    A vista da direita, no meio de um quadrado.
+
+    Cortar no meio da folha nao basta: desenho largo passa dele, e a linha que a IA
+    risca entre as vistas nem sempre para antes. O corte vai no vao mais perto.
+    """
+    a = np.array(Image.open(io.BytesIO(sheet)).convert("RGB"))
+    bg, side = np.array(backdrop(sheet), dtype=np.uint8), a.shape[0]
+    ink = np.abs(a.astype(int) - bg).sum(axis=2) > 90
+    line = ink.mean(axis=0) > 0.9
+    line[np.abs(np.arange(2 * side) - side) > side // 16] = False  # longe do meio, e uma lanca
+    line = np.convolve(line, np.ones(7), "same") > 0  # com a beirada borrada dela
+    a[:, line], ink[:, line] = bg, False
+    blank = np.nonzero(~ink.any(axis=0))[0]
+    blank = blank[np.abs(blank - side) < side // 4]
+    cut = int(blank[np.abs(blank - side).argmin()]) if len(blank) else side
+    used = cut + np.nonzero(ink[:, cut:].any(axis=0))[0]
+    out = np.full((side, side, 3), bg, dtype=np.uint8)
+    if len(used):
+        left = int(used[0] + used[-1] + 1 - side) // 2
+        lo, hi = max(left, cut), min(left + side, a.shape[1])
+        out[:, lo - left:hi - left] = a[:, lo:hi]
+    return to_png(out)
+
+
+def to_png(arr: np.ndarray) -> bytes:
+    out = io.BytesIO()
+    Image.fromarray(arr).save(out, "PNG")
+    return out.getvalue()
+
+
+def flip(png: bytes) -> bytes:
+    return to_png(np.array(Image.open(io.BytesIO(png)).convert("RGB"))[:, ::-1])
 
 
 def backdrop(png: bytes) -> tuple[int, int, int]:
@@ -203,9 +266,9 @@ class Generator:
             self.proc.wait()
             self.proc = None
 
-    def draw(self, ask: str, side: int, seed: int, ref: bytes | None = None) -> bytes:
+    def draw(self, ask: str, side: int, seed: int, ref: bytes | None = None, width: int = 0) -> bytes:
         """Devolve o PNG que a IA desenhou."""
-        order = {"prompt": ask, "width": side, "height": side, "seed": seed, "batch_size": 1,
+        order = {"prompt": ask, "width": width or side, "height": side, "seed": seed, "batch_size": 1,
                  "steps": 4, "cfg_scale": 1.0, "sampler_name": "euler"}
         if ref:
             order["extra_images"] = [base64.b64encode(ref).decode()]

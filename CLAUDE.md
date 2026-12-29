@@ -43,7 +43,7 @@ python sprite.py anim heroi.sprite parado  # escreve a @anim no arquivo
 python sprite.py sheet heroi.sprite -o heroi.png        # + heroi.json e heroi.tres
 python sprite.py ui                        # interface no navegador
 python sprite.py baixar-ia                 # 9 GB em ../pixelforge-ia, para a aba Criar
-python testes/teste.py                     # 244 verificações, sai 1 se falhar
+python testes/teste.py                     # 257 verificações, sai 1 se falhar
 ```
 
 ## Decisões já tomadas (e por quê)
@@ -215,6 +215,17 @@ contorno quebra cajado e lança, e trocar pela cor vizinha leva de 16 a até 26 
 **Virar usa o `.sprite` como modelo, não a imagem da IA.** Fica igual, e leva junto o que
 foi corrigido à mão. A vista nova sai travada na paleta do modelo.
 
+**"De lado" pede uma folha com duas vistas e fica com a da direita (`draw_side`).** Pedindo
+só o perfil, a IA copiava o modelo ponto por ponto e virava só o rosto. Quem manda no lado do
+olhar é a arma, não o pedido, e contra ela a espada some: a arma vai sempre para a esquerda
+do modelo e o resultado é espelhado, então todos olham para a direita. O corte é no vão mais
+perto do meio, porque desenho largo passa dele. "Holding the items" segura a lança no
+lugar, mas deu uma arma ao ninja de mãos vazias: só entra se a descrição fala em item (`HOLDS`)
+ou se não há descrição.
+
+**Desenho aberto de arquivo pergunta o que é antes de virar.** Sem a descrição, a fada perdeu as
+asas nas três tentativas.
+
 **Interface em HTML, CSS e JS puros, sem framework nem etapa de build.** É a mesma
 regra das dependências. O fundo é cinza neutro porque fundo colorido engana o
 olho na hora de julgar a cor do sprite.
@@ -261,8 +272,9 @@ o sprite era salvo mas não abria mais.
 - O modelo em uso não faz ciclo de animação: pedidos quatro quadros de andar, por texto e por
   esqueleto desenhado, saíram na mesma pose. O klein base com o ajuste
   `svntax-dev/pixel_spritesheet_4walk_small_lora_v1` faz, só em 32×32 e sem o que o
-  personagem segura; testado e deixado de fora, porque são mais 4,4 GB. De lado, às vezes só o rosto vira. Sombra no chão ainda aparece às vezes e
-  fica no sprite.
+  personagem segura; testado e deixado de fora, porque são mais 4,4 GB.
+- Sombra no chão ainda aparece às vezes e fica no sprite. De lado, o escudo pode sumir atrás
+  do corpo.
 - O gerador só foi testado no Windows com uma RTX 5060 de 8 GB.
 - A interface não tem teste automático da tela no repositório, só do servidor: isso
   pediria um navegador controlado, que é dependência nova.

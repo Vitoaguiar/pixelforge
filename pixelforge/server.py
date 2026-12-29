@@ -32,7 +32,7 @@ from PIL import Image
 
 from .anim import PRESETS, Anim, pose, preset
 from .colors import RAMP_LONG, TRANSPARENT, format_color, parse_color
-from .gen import KINDS, Generator, backdrop, describe, image_side, key_color, prompt, reference
+from .gen import KINDS, Generator, backdrop, describe, draw_side, image_side, key_color, prompt, reference
 from .model import Sprite
 from .palette import load_palette
 from .sheet import TRES_MARK, save_gif, save_sheet
@@ -269,6 +269,8 @@ def do_draw(d: dict) -> dict:
     if view:
         sp = from_json(d["sprite"])
         cells = max(sp.width, sp.height)
+        if not sp.to_array()[:, :, 3].any():
+            raise ValueError("a grade esta vazia: nao ha o que virar")
         if cells <= 128:
             key = key_color(text, [c for c in sp.palette.values() if c[3]])
             ref = reference(sp, key, cells)
@@ -276,7 +278,8 @@ def do_draw(d: dict) -> dict:
         raise ValueError("escreva o que desenhar")
     if not 1 <= cells <= 128:
         raise ValueError("a IA desenha em grades de ate 128 pixels de lado")
-    png = GEN.draw(prompt(text, key, kind, view), image_side(cells), int(d["seed"]), ref)
+    ask, seed = prompt(text, key, kind, view), int(d["seed"])
+    png = draw_side(GEN, ask, sp, key, cells, seed) if view == "lado" else GEN.draw(ask, image_side(cells), seed, ref)
     return {"image": "data:image/png;base64," + base64.b64encode(png).decode(), "cells": cells, "text": text,
             "bg": "#%02x%02x%02x" % backdrop(png),
             # acima disso so aparecem pretos quase iguais, ruins de corrigir a mao

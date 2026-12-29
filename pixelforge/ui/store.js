@@ -25,7 +25,7 @@ export async function api(action, data) {
 
 // as mensagens do Python nao tem acento porque saem tambem no terminal
 const ACCENTS = Object.fromEntries(`não já você duração animação animações símbolo símbolos número inválida inválido
-  máximo mínimo até região saíram útil vírgula próprio última único espaço então vídeo`.split(/\s+/).map((w) => [w.normalize('NFD').replace(/\p{M}/gu, ''), w]));
+  máximo mínimo até região saíram útil vírgula próprio última único espaço então vídeo há`.split(/\s+/).map((w) => [w.normalize('NFD').replace(/\p{M}/gu, ''), w]));
 export const sentence = (s) => {
   const t = s.replace(/[a-z]+/gi, (w) => (Object.hasOwn(ACCENTS, w) ? ACCENTS[w] : w))
     .replace(/\b(folha|maximo|máximo) e (um|\d)/g, '$1 é $2').replace('grade esta vazia', 'grade está vazia');
