@@ -67,7 +67,8 @@ button[aria-pressed="true"], .seg button[aria-pressed="true"] { background: var(
 input:not([type]), input[type=text], input[type=number], select, textarea {
   width: 100%; min-height: 36px; padding: 0 10px; background: var(--stage); border: 1px solid var(--line); border-radius: var(--r);
 }
-input:hover, select:hover { border-color: #565b60; }
+#m-text { padding: 8px 10px; resize: vertical; }
+input:hover, select:hover, textarea:hover { border-color: #565b60; }
 input[type=color] { width: 44px; height: 36px; padding: 3px; background: var(--stage); border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; }
 input[type=checkbox], input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; flex: none; }
 
@@ -118,8 +119,25 @@ input[type=checkbox], input[type=radio] { width: 16px; height: 16px; accent-colo
 figcaption { position: absolute; z-index: 1; left: 10px; top: 10px; padding: 3px 9px; background: rgb(24 25 27 / .86); border-radius: var(--r); font-size: 13px; pointer-events: none; }
 figcaption em { font-style: normal; color: var(--changed); }
 .work { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; background: rgb(24 25 27 / .72); z-index: 2; }
-.work span { width: 24px; height: 24px; background: conic-gradient(var(--accent) 25%, var(--raised) 0 50%, var(--raised) 0 75%, var(--raised) 0); animation: turn 900ms steps(4) infinite; }
+.work span, .spin { width: 24px; height: 24px; background: conic-gradient(var(--accent) 25%, var(--raised) 0 50%, var(--raised) 0 75%, var(--raised) 0); animation: turn 900ms steps(4) infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
+.cards { flex: 1; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 24px; }
+.cards section > h2 { margin-bottom: 10px; max-width: 75ch; overflow-wrap: anywhere; }
+.cards ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 12px; padding: 0; list-style: none; }
+.card { display: grid; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); max-width: 300px; }
+.card[aria-current="true"] { border-color: var(--accent); }
+.card .face { display: grid; place-items: center; width: 100%; aspect-ratio: 1; padding: 0; border: 0; background: repeating-conic-gradient(#3d4043 0 25%, #4a4e52 0 50%) 50% / 24px 24px; }
+.card .face:hover { background: repeating-conic-gradient(#45494c 0 25%, #52565a 0 50%) 50% / 24px 24px; }
+.card canvas { width: 100%; height: 100%; image-rendering: pixelated; object-fit: contain; }
+.card .row { gap: 4px; }
+.card b { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card.soon { align-content: start; }
+.card.soon .face { background: var(--stage); }
+#g-home { font-size: 12px; overflow-wrap: anywhere; }
+.hello { margin: auto; display: grid; justify-items: center; gap: 12px; text-align: center; }
+.hello h2 { font-size: 20px; }
+.hello p { color: var(--muted); }
+.hello .row { flex-wrap: wrap; justify-content: center; max-width: 640px; }
 .textpane { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 14px; min-height: 0; }
 .textpane textarea { flex: 1; padding: 12px; font: 14px/1.25 var(--mono); resize: none; white-space: pre; }
 .preview { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: center; padding: 24px; }
@@ -213,9 +231,10 @@ dialog form > .end { display: flex; margin: 0; }
 }
 @media (max-width: 640px) {
   .brand { font-size: 0; gap: 0; }
-  .tabs button { padding: 0 9px; font-size: 13px; gap: 5px; }
+  .tabs button { padding: 0 6px; font-size: 13px; gap: 5px; }
+  .top { padding: 0 8px; }
   .tabs svg { display: none; }
   .bar { flex-wrap: wrap; } .status { flex-wrap: wrap; } #where { width: 100%; } .swatches { margin: 0; } #zoom { min-width: 40px; }
   .panes { flex-direction: column; } .panes figure + figure { border: 0; border-top: 1px solid var(--line); }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: 1ms !important; } .work span { animation: none; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: 1ms !important; } .work span, .spin { animation: none; } }

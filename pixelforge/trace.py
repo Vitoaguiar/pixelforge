@@ -216,6 +216,46 @@ def border_flood(small: np.ndarray, arr: np.ndarray, xs: np.ndarray, ys: np.ndar
     return mask
 
 
+def drop_halo(small: np.ndarray, mask: np.ndarray, arr: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> None:
+    """
+    Tira a franja que sobra em volta do recorte de uma imagem lisa. Muda small e mask.
+
+    Sem blocos para encaixar, a grade corta o contorno em qualquer ponto, e o
+    pixel da beirada sai uma mistura do fundo com o desenho. A mistura cai na reta
+    entre as duas cores, e o lugar nela diz quanto era fundo: mais da metade, o
+    pixel sai; menos, fica com a cor do desenho. Cor fora da reta nao e mistura.
+
+    A cor do desenho pode estar num vizinho ou so dentro do bloco: contorno mais
+    fino que o bloco nao chega inteiro a pixel nenhum.
+    """
+    rgb = small[:, :, :3].astype(float)
+    bg = np.median(rgb[mask], axis=0)
+    out = np.pad(mask, 1, constant_values=True)
+    h, w = mask.shape
+    rim = ~mask & np.any([out[j:h + j, i:w + i] for j in range(3) for i in range(3)], axis=0)  # quina tambem mistura
+    cut = []
+    for y, x in np.argwhere(rim):
+        box = np.s_[max(0, y - 1):y + 2, max(0, x - 1):x + 2]
+        block = arr[max(0, ys[y] - 1):ys[y + 1] + 1, max(0, xs[x] - 1):xs[x + 1] + 1, :3].reshape(-1, 3).astype(float)
+        far = np.linalg.norm(block - bg, axis=1)
+        near = np.vstack([rgb[box][~mask[box]], np.median(block[far >= np.percentile(far, 85)], axis=0)])
+        way = near - bg
+        size = np.linalg.norm(way, axis=1)
+        near, way, size = (v[size > 60] for v in (near, way, size))  # quase fundo: a reta nao diz nada
+        if not len(near):
+            continue
+        part = way @ (rgb[y, x] - bg) / size ** 2
+        off = np.linalg.norm(rgb[y, x] - bg - part[:, None] * way, axis=1)
+        part[off > 0.12 * size + 4] = 1
+        k = int(part.argmin())
+        if part[k] < 0.5:
+            cut.append((y, x))
+        elif part[k] < 0.85:
+            small[y, x, :3] = near[k].round()
+    for y, x in cut:
+        mask[y, x] = True
+
+
 def find_grid(arr: np.ndarray, cols: int | None = None, rows: int | None = None, smooth: bool = False):
     """Imagem RGBA -> (linhas em x, linhas em y, tamanho do bloco)."""
     h, w = arr.shape[:2]
@@ -307,6 +347,9 @@ def trace(
     elif bg:
         target = np.array(parse_color(bg)[:3], dtype=float)
         mask |= np.linalg.norm(small[:, :, :3].astype(float) - target, axis=2) < 52
+    # o que ja veio transparente nao tem cor de fundo para se misturar
+    if flat and bg and mask.any() and not mask.all() and not (small[mask][:, 3] < 128).all():
+        drop_halo(small, mask, arr, xs, ys)
     if mask.all():
         mask[:] = False  # recorte comeu tudo: melhor devolver a imagem inteira
 

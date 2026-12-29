@@ -197,6 +197,11 @@ def cmd_ui(a):
     run(a.port, not a.no_browser)
 
 
+def cmd_baixar_ia(a):
+    from pixelforge.gen import install
+    install()
+
+
 def main():
     p = argparse.ArgumentParser(prog="sprite", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -283,6 +288,9 @@ def main():
     u.add_argument("--port", type=int, default=8765)
     u.add_argument("--no-browser", action="store_true", help="so mostra o endereco")
     u.set_defaults(func=cmd_ui)
+
+    g = sub.add_parser("baixar-ia", help="baixa o gerador da aba Criar: 9 GB, para placa NVIDIA de 8 GB no Windows")
+    g.set_defaults(func=cmd_baixar_ia)
 
     a = p.parse_args()
     try:

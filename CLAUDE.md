@@ -20,8 +20,9 @@ pixelforge/
   palette.py       # --palette: ler .gpl/.hex/.sprite, OKLab, tons
   trace.py         # PNG -> grade
   sheet.py         # folha + atlas JSON + .tres do Godot, GIF
+  gen.py           # gerador por IA, opcional e fora do projeto: ligar, pedir, baixar
   server.py        # interface: servidor local, JSON <-> Sprite, sem estado
-  ui/              # a tela: app.js (tudo), anim.js, view.js (canvas), store.js
+  ui/              # a tela: app.js (tudo), create.js, anim.js, view.js (canvas), store.js
 interface.bat      # dois cliques abrem a interface no Windows
 testes/teste.py    # testes de regressão, sem framework. python testes/teste.py
 exemplos/          # slime.sprite escrito à mão + saídas da demonstração
@@ -41,7 +42,8 @@ python sprite.py preview heroi.sprite      # mostra colorido no terminal
 python sprite.py anim heroi.sprite parado  # escreve a @anim no arquivo
 python sprite.py sheet heroi.sprite -o heroi.png        # + heroi.json e heroi.tres
 python sprite.py ui                        # interface no navegador
-python testes/teste.py                     # 201 verificações, sai 1 se falhar
+python sprite.py baixar-ia                 # 9 GB em ../pixelforge-ia, para a aba Criar
+python testes/teste.py                     # 236 verificações, sai 1 se falhar
 ```
 
 ## Decisões já tomadas (e por quê)
@@ -86,6 +88,13 @@ e `False` é "medir mesmo assim": sem os dois, desmarcar a caixa não teria efei
 
 **Em imagem lisa a grade é reta.** O encaixe de `cut_lines` se agarrava aos contornos
 e fugiu 2,7 células numa grade de 144×192, mesmo com `--cols` e `--rows` dados.
+
+**Em imagem lisa, a franja sai pela mistura (`drop_halo`).** A grade corta o contorno
+em qualquer ponto, e a beirada saía com pontos claros. A mistura cai na reta entre o
+fundo e o desenho, e o lugar nela diz se o pixel é fundo ou contorno. A cor do desenho é
+procurada nos vizinhos e dentro do próprio bloco: só com os vizinhos, sobravam 17
+pontos num cavaleiro de contorno fino, e agora sobram 2. Não vale para imagem com blocos, que
+já se encaixa nas bordas.
 
 **Fundo sai por flood fill a partir da borda, não por "toda célula dessa
 cor".** Senão um olho branco no meio do sprite vira buraco só porque o fundo
@@ -177,6 +186,26 @@ janela que já existe em vez de subir em outra porta.
 **O servidor confere `Host` e uma chave por sessão.** Qualquer site aberto em
 outra aba alcança o `127.0.0.1`, e a exportação grava arquivos.
 
+**A IA é um programa de fora, e o projeto só conversa com ele por HTTP.** São 9 GB, só
+NVIDIA, e a regra de duas dependências continua valendo. O servidor devolve só a
+imagem: quem vira grade é o `trace` de sempre, então tudo o que a IA faz se ajusta como
+qualquer imagem. O gerador fecha junto com o PixelForge (`tie`), porque o Windows
+não fecha os filhos e um esquecido segura 6 GB da placa.
+
+**O fundo pedido à IA é magenta, ou verde se o desenho é rosa.** Em fundo cinza, o vão
+entre a vassoura e o corpo da bruxa ficava pintado. A cor passada ao `trace` é a
+que saiu na imagem, porque a IA não acerta o tom.
+
+**Os pedidos à IA foram medidos; mexer neles muda tudo.** "No shadow" faz a sombra
+aparecer. "Pixel art sprite, X, game asset" desenha uma poção, e "game sprite of X"
+desenha uma pedra. "Full body" conserta a guerreira que saía só de rosto e transforma a espada
+de gelo numa pessoa, por isso existe o campo "O que é". Ao virar, repetir a
+descrição é o que mantém o escudo na mão. Imagem de 256 px serve para grade até 64: em
+imagem maior, o magenta vaza para a roupa. O ajuste (LoRA) de pixel art testado não mudou nada.
+
+**Virar usa o `.sprite` como modelo, não a imagem da IA.** Fica igual, e leva junto o que
+foi corrigido à mão. A vista nova sai travada na paleta do modelo.
+
 **Interface em HTML, CSS e JS puros, sem framework nem etapa de build.** É a mesma
 regra das dependências. O fundo é cinza neutro porque fundo colorido engana o
 olho na hora de julgar a cor do sprite.
@@ -220,12 +249,17 @@ o sprite era salvo mas não abria mais.
   quase da cor dele ainda some. O mesmo quando o desenho encosta na borda.
 - Quando o sprite encosta nas quatro bordas da imagem, o flood fill não tem
   por onde entrar e o fundo fica. Não tratado.
+- A IA não faz ciclo de animação: pedidos quatro quadros de andar, por texto e por
+  esqueleto desenhado, saíram na mesma pose. Sombra no chão ainda aparece às vezes e
+  fica no sprite.
+- O gerador só foi testado no Windows com uma RTX 5060 de 8 GB.
 - A interface não tem teste automático da tela no repositório, só do servidor: isso
   pediria um navegador controlado, que é dependência nova.
 
 ## Próximo passo
 
-O `trace` foi testado com quatro imagens reais de IA. Mais imagens ajudam a
+Animação sem IA: separar cabeça, braços e pernas de um sprite pronto e mover cada
+parte com um esqueleto. O `trace` foi testado com quatro imagens reais de IA. Mais imagens ajudam a
 calibrar `TONE`, `EDGE` e o custo do passo em `cut_lines`.
 
 ## Estilo

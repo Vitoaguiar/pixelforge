@@ -34,18 +34,51 @@ computador e não instala nada além do que já está acima.
 
 ![A imagem da IA com a grade encontrada, ao lado do resultado](exemplos/interface.png)
 
-1. **Imagem**: solte ou cole a imagem da IA. À esquerda fica o original com as
+1. **Criar**: descreva e a IA desenha. É opcional e pede uma instalação à parte;
+   veja [Criar com IA](#criar-com-ia).
+2. **Imagem**: solte ou cole a imagem da IA. À esquerda fica o original com as
    linhas onde a grade cortou; à direita, o resultado. Mudar um ajuste refaz na
    hora, e **Fixar para comparar** marca em rosa os pixels que mudaram.
-2. **Editar**: lápis, borracha, balde, conta-gotas, simetria e troca de cores. Em
+3. **Editar**: lápis, borracha, balde, conta-gotas, simetria e troca de cores. Em
    **Texto** está o próprio arquivo `.sprite`.
-3. **Animar**: comece por uma animação pronta, ou arraste sobre uma parte do
+4. **Animar**: comece por uma animação pronta, ou arraste sobre uma parte do
    desenho e mova com as setas. Cada quadro mostra a linha que vai para o arquivo.
-4. **Exportar**: `.sprite`, PNG, GIF ou a folha para o Godot, direto na pasta do
+5. **Exportar**: `.sprite`, PNG, GIF ou a folha para o Godot, direto na pasta do
    jogo. Se o arquivo já existe, pergunta antes.
 
 Os desenhos abertos ficam guardados no navegador, mas o que vale é o arquivo
 exportado: limpar os dados do navegador apaga os que não foram gravados.
+
+## Criar com IA
+
+![Uma guerreira criada por texto, de frente, de lado e de costas](exemplos/criar.png)
+
+A aba **Criar** desenha a partir de um texto e já abre o resultado como `.sprite`. A
+IA roda no seu computador, sem conta, sem custo e sem mandar nada para a internet.
+Precisa de Windows, uma placa NVIDIA de 8 GB e 11 GB livres no disco:
+
+```bash
+python sprite.py baixar-ia
+```
+
+São 9 GB, que vão para a pasta `pixelforge-ia`, ao lado da pasta do projeto. Para
+usar outro lugar, defina a variável de ambiente `PIXELFORGE_IA` com o caminho antes
+de baixar e de abrir a interface. Se cair no meio, rode de novo: ele continua. Para
+desinstalar, apague a pasta. Quem não baixar usa todo o resto normalmente.
+
+- **Descreva em português**, com as cores e o que a pessoa segura. Texto curto demais
+  sai genérico. Se uma palavra não for entendida, tente em inglês.
+- **O primeiro desenho leva uns 40 segundos**, enquanto o gerador liga. Os outros
+  levam uns 5.
+- **De lado, De costas e Outra pose** usam como modelo o desenho escolhido, com as
+  correções que você já fez, e as mesmas cores e símbolos.
+- **Confira o resultado.** A IA às vezes esquece um acessório ou deixa uma sombra
+  no chão, que sai juntando a cor dela com o vazio na aba Editar.
+- **Ela não faz os quadros de uma animação**: pede-se um passo, e os quatro quadros
+  saem na mesma pose. Para isso existe a aba Animar.
+
+O modelo é o FLUX.2 klein 4B, rodando no stable-diffusion.cpp. A licença do modelo é
+Apache 2.0, que permite uso comercial.
 
 ## Os comandos
 
@@ -109,7 +142,9 @@ Sem `--colors`, saem quantas cores o desenho tiver. Com ele, esse é o máximo, 
 agarraria aos contornos do desenho. Com `--smooth` ela fica reta, no tamanho que
 você pedir: só `--cols` ou só `--rows` mantém a proporção, e sem nenhum saem 64
 pixels no lado maior. Quando a imagem não tem bloco nenhum, o `trace` faz isso
-sozinho e avisa; `--no-smooth` obriga a medir. Numa ilustração cheia ele pode medir
+sozinho e avisa; `--no-smooth` obriga a medir. Como a grade corta o contorno em
+qualquer ponto, os pixels da beirada que saem misturados com o fundo são trocados pela
+cor do contorno, ou apagados. Numa ilustração cheia ele pode medir
 um bloco que não existe, e aí é preciso pedir. Conte com um rascunho para corrigir no `.sprite`: olho,
 boca e contorno fino costumam pedir acerto à mão. Se o contorno sumir, o
 `render --outline` põe um novo.
@@ -241,7 +276,7 @@ se mexe.
 
 ## Exemplos
 
-Testes: `python testes/teste.py` (201 verificações, sem framework).
+Testes: `python testes/teste.py` (236 verificações, sem framework).
 
 `exemplos/comparativo.png` mostra o caminho inteiro: grade escrita à mão →
 PNG → imagem "de IA" simulada (bloco 13,9px, blur, ruído e gradiente) →

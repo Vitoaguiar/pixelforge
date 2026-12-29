@@ -1,6 +1,7 @@
 import { $, $$, api, ask, debounce, esc, fail, icon, keep, loadAll, readAs, remove, sentence, setup, toast } from './store.js';
 import { Pane, along, bitmap, drawOriginal, drawSprite, thumb } from './view.js';
 import { anim } from './anim.js';
+import { create } from './create.js';
 
 const prefs = JSON.parse(localStorage.prefs || '{}');
 const S = {
@@ -750,26 +751,29 @@ export function render() {
   const ready = !!it?.sprite;
   document.body.dataset.tab = S.tab;
   document.body.dataset.mode = S.mode;
-  document.body.classList.toggle('nothing', !it);
-  $('#empty').hidden = !!it;
-  for (const el of $$('[data-show]')) el.hidden = !ready && !(S.tab === 'imagem' && it && el.id === 'p-imagem') ? true : !el.dataset.show.split(' ').includes(S.tab);
+  const making = S.tab === 'criar';  // e a unica etapa que nao precisa de um desenho aberto
+  document.body.classList.toggle('nothing', !it && !making);
+  $('#empty').hidden = !!it || making;
+  for (const el of $$('[data-show]')) el.hidden = !ready && !making && !(S.tab === 'imagem' && it && el.id === 'p-imagem') ? true : !el.dataset.show.split(' ').includes(S.tab);
   for (const b of $$('[data-go]')) {
     const on = b.dataset.go === S.tab;
     b.setAttribute('aria-selected', on);
     b.tabIndex = on ? 0 : -1;
-    b.disabled = !ready && b.dataset.go !== 'imagem';
+    b.disabled = !ready && !['criar', 'imagem'].includes(b.dataset.go);
   }
-  $('#bar').hidden = !ready || S.tab === 'exportar';
+  $('#bar').hidden = !ready || making || S.tab === 'exportar';
   $('#undo').disabled = !it?.undo?.length;
   $('#redo').disabled = !it?.redo?.length;
   renderList();
 
   const text = S.tab === 'editar' && S.mode === 'text';
-  $('#panes').hidden = !it || text || S.tab === 'exportar';
+  $('#panes').hidden = !it || text || making || S.tab === 'exportar';
+  $('#cards').hidden = !making;
   $('#textpane').hidden = !ready || !text;
   $('#preview').hidden = !ready || S.tab !== 'exportar';
-  $('.status').hidden = !ready || text || S.tab === 'exportar';
+  $('.status').hidden = !ready || text || making || S.tab === 'exportar';
   $('#work').hidden = !it?.busy;
+  create.render();
   if (!it) return paint();
   if (S.tab === 'imagem') renderImage(it);
   if (!ready) return paint();
@@ -800,6 +804,7 @@ export function render() {
 async function go(tab) {
   if (!(await leaveText())) return;
   S.tab = tab;
+  if (tab === 'criar') create.enter();
   render();
   fit();
   preview();
@@ -836,6 +841,7 @@ $('#out').onclick = () => zoom(0.8);
 $('#fit').onclick = fit;
 $('#undo').onclick = () => step('undo', 'redo');
 $('#redo').onclick = () => step('redo', 'undo');
+$('#make2').onclick = () => go('criar');
 $('#open').onclick = $('#open2').onclick = () => $('#file').click();
 $('#file').onchange = (e) => { openFiles([...e.target.files]).catch(fail); e.target.value = ''; };
 $('#palfile').onchange = (e) => { if (e.target.files[0]) usePaletteFile(e.target.files[0]).catch(fail); e.target.value = ''; };
@@ -911,6 +917,7 @@ addEventListener('blur', () => { space = false; });
 }
 
 anim.start({ S, tryChange, paint, fit, sizeOf });
+create.start({ S, blank, put, retrace, select, close, go, render, bmpOf });
 // o banco devolve por id; a ordem que vale e a de abertura
 for (const it of (await loadAll().catch(() => [])).sort((a, b) => a.at - b.at)) put(it);
 select(S.items.find((i) => i.id === localStorage.last) || S.items[0] || null);

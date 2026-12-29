@@ -32,6 +32,7 @@ from PIL import Image
 
 from .anim import PRESETS, Anim, pose, preset
 from .colors import RAMP_LONG, TRANSPARENT, format_color, parse_color
+from .gen import KINDS, Generator, backdrop, image_side, key_color, prompt, reference
 from .model import Sprite
 from .palette import load_palette
 from .sheet import TRES_MARK, save_gif, save_sheet
@@ -40,9 +41,10 @@ from .trace import choose_grid, trace
 HERE = Path(__file__).resolve().parent / "ui"
 EXAMPLES = HERE.parent.parent / "exemplos"
 FILES = {"/": ("index.html", "text/html"), "/app.css": ("app.css", "text/css")}
-FILES |= {f"/{n}.js": (f"{n}.js", "text/javascript") for n in ("app", "view", "store", "anim")}
+FILES |= {f"/{n}.js": (f"{n}.js", "text/javascript") for n in ("app", "view", "store", "anim", "create")}
 MAX_BODY = 64 * 2 ** 20
 MAX_CELLS = 300_000
+GEN = Generator()
 
 
 # --------------------------------------------------------------------------
@@ -249,8 +251,39 @@ def do_folder(d: dict) -> dict:
     return {"folder": str(Path(done.stdout.decode())) if done.stdout else ""}
 
 
+def do_generator(d: dict) -> dict:
+    if d.get("off"):
+        GEN.stop()
+    return {"missing": GEN.missing(), "on": GEN.on, "home": str(GEN.home)}
+
+
+def do_draw(d: dict) -> dict:
+    """So a imagem: quem a transforma em grade e o mesmo trace de qualquer outra."""
+    text, view = (" ".join((d.get(k) or "").split())[:600] for k in ("text", "view"))
+    kind = d.get("kind") if d.get("kind") in KINDS else "personagem"
+    ref, key, cells = None, key_color(text), int(d.get("cells") or 0)
+    if view:
+        sp = from_json(d["sprite"])
+        cells = max(sp.width, sp.height)
+        if cells <= 128:
+            key = key_color(text, [c for c in sp.palette.values() if c[3]])
+            ref = reference(sp, key, cells)
+    elif not text:
+        raise ValueError("escreva o que desenhar")
+    if not 1 <= cells <= 128:
+        raise ValueError("a IA desenha em grades de ate 128 pixels de lado")
+    png = GEN.draw(prompt(text, key, kind, view), image_side(cells), int(d["seed"]), ref)
+    return {"image": "data:image/png;base64," + base64.b64encode(png).decode(), "cells": cells,
+            "bg": "#%02x%02x%02x" % backdrop(png),
+            # acima disso so aparecem pretos quase iguais, ruins de corrigir a mao
+            "colors": 16 if cells <= 64 else 24}
+
+
 ACTIONS = {"trace": do_trace, "open": do_open, "sync": do_sync, "new": do_new, "mirror": do_mirror,
-           "pad": do_pad, "preset": do_preset, "export": do_export, "folder": do_folder}
+           "pad": do_pad, "preset": do_preset, "export": do_export, "folder": do_folder,
+           "generator": do_generator, "draw": do_draw}
+# esperam a pessoa ou a placa de video: nao podem travar o resto
+SLOW = (do_folder, do_generator, do_draw)
 # o trace captura o stderr do processo inteiro, entao so um de cada vez
 BUSY = threading.Lock()
 
@@ -321,7 +354,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(b'{"error": "pedido invalido ou grande demais"}', status=400)
         try:
             data = json.loads(self.rfile.read(size))
-            if action is do_folder:  # espera a pessoa: nao pode travar o resto
+            if action in SLOW:
                 result = action(data)
             else:
                 with BUSY:
@@ -363,4 +396,5 @@ def run(port: int = 8765, browser: bool = True) -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        GEN.stop()
         server.server_close()

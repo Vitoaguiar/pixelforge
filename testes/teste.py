@@ -14,12 +14,14 @@ e aqui que isso aparece.
 
 import base64
 import contextlib
+import hashlib
 import io
 import json
 import re
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -34,8 +36,10 @@ sys.path.insert(0, str(RAIZ))
 from sprite import (RAMP, RAMP_LONG, Sprite, detect_cell_size,  # noqa: E402
                     load_palette, nearest_colors, oklab, parse_move, pose, preset,
                     save_gif, save_sheet, trace)
+from pixelforge import server  # noqa: E402
+from pixelforge.gen import Generator, backdrop, image_side, install, key_color, prompt, reference  # noqa: E402
 from pixelforge.server import Server, run  # noqa: E402
-from pixelforge.trace import border_flood, cell_color, choose_grid, downsample, find_grid  # noqa: E402
+from pixelforge.trace import border_flood, cell_color, choose_grid, downsample, drop_halo, find_grid  # noqa: E402
 
 falhas: list[str] = []
 
@@ -343,6 +347,76 @@ def teste_imagem_lisa(tmp: Path):
     arr = np.array(Image.open(grande).convert("RGBA"))
     checa(choose_grid(arr, smooth=False)[3] is False and len(choose_grid(arr, smooth=False)[0]) == 601, "--no-smooth obriga a medir")
     checa(choose_grid(arr, 400, 400)[3] is False, "com o tamanho dado, nao ha o que adivinhar")
+
+
+def teste_franja(tmp: Path):
+    print("\nfranja do recorte em imagem lisa")
+    # contorno fino e borrado, fora do passo da grade, como sai da IA
+    def desenha(fundo, corpo, contorno, blur=1.0):
+        img = Image.new("RGB", (256, 256), fundo)
+        d = ImageDraw.Draw(img)
+        d.ellipse((41, 30, 214, 225), fill=corpo, outline=contorno, width=5)
+        d.rectangle((117, 90, 139, 113), fill=fundo)  # vao no meio do desenho
+        return img.filter(ImageFilter.GaussianBlur(blur))
+
+    def sobras(sp, corpo, contorno):
+        """Pixels que nao sao do corpo, do contorno nem do encontro dos dois."""
+        a = sp.to_array().reshape(-1, 4)
+        a = a[a[:, 3] > 0][:, :3].astype(float)
+        p, d = np.array(corpo, float), np.subtract(contorno, corpo).astype(float)
+        t = ((a - p) @ d / max(d @ d, 1)).clip(0, 1)
+        return int((np.linalg.norm(a - p - t[:, None] * d, axis=1) > 60).sum())
+
+    casos = {"magenta": ((255, 0, 255), (150, 160, 175), (10, 8, 12)), "cinza claro": ((205, 205, 208), (40, 120, 60), (8, 10, 8)),
+             "branco": ((255, 255, 255), (200, 60, 40), (30, 10, 10)), "sem contorno": ((255, 0, 255), (240, 200, 60), (240, 200, 60))}
+    for nome, (fundo, corpo, contorno) in casos.items():
+        arq = tmp / "franja.png"
+        desenha(fundo, corpo, contorno).save(arq)
+        sp = trace(arq, 64, 64, bg="#%02x%02x%02x" % fundo, smooth=True)
+        n = sum(c != "." for r in sp.grid for c in r)
+        certo = np.pi * 174 * 196 / 4 / 16 - 23 * 24 / 16
+        checa(sobras(sp, corpo, contorno) == 0 and abs(n / certo - 1) < 0.03,
+              f"fundo {nome}: nenhuma mistura sobra, e o desenho nao encolhe")
+    checa(all(sp.grid[y][x] == "." for y in range(23, 28) for x in range(30, 34)), "a cor pedida sai tambem do vao no meio")
+
+    # a franja so some se for mistura: quem tem a cor propria fica
+    img = Image.new("RGB", (256, 256), (205, 205, 208))
+    d = ImageDraw.Draw(img)
+    d.rectangle((64, 64, 191, 191), fill=(20, 20, 24))
+    for x in range(64, 192, 16):
+        d.rectangle((x, 64, x + 7, 67), fill=(220, 60, 200))   # enfeite na beirada
+    img.save(tmp / "enfeite.png")
+    a = trace(tmp / "enfeite.png", 64, 64, bg="auto", smooth=True).to_array()
+    checa((a[16, 16:48:4] == [220, 60, 200, 255]).all() and (a[:, :, 3] > 0).sum() == 32 * 32, "enfeite de outra cor na beirada nao e franja")
+    prata = Image.new("RGB", (256, 256), (205, 205, 208))
+    ImageDraw.Draw(prata).rectangle((64, 64, 191, 191), fill=(120, 122, 128))
+    prata.save(tmp / "prata.png")
+    checa((trace(tmp / "prata.png", 64, 64, bg="auto", smooth=True).to_array()[:, :, 3] > 0).sum() == 32 * 32,
+          "desenho cinza sem contorno em fundo cinza fica inteiro")
+    transp = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    ImageDraw.Draw(transp).rectangle((64, 64, 191, 191), fill=(170, 170, 170, 255), outline=(50, 50, 50, 255), width=4)
+    transp.save(tmp / "transp.png")
+    checa((trace(tmp / "transp.png", 64, 64, bg="auto", smooth=True).to_array()[:, :, 3] > 0).sum() == 32 * 32,
+          "fundo ja transparente nao tem franja, mesmo com preto escondido nele")
+
+    # celulas de 4 px numa linha: fundo, mistura e desenho
+    def linha(*cores, dentro=None):
+        small = np.array([[(*c, 255) for c in cores]], np.uint8)
+        arr = np.kron(small, np.ones((4, 4, 1), np.uint8))
+        if dentro:
+            arr[:, 4:5, :3] = dentro
+        mask = np.zeros((1, len(cores)), bool)
+        mask[0, 0] = True
+        drop_halo(small, mask, arr, np.arange(len(cores) + 1) * 4, np.array([0, 4]))
+        return mask[0].tolist(), small[0, :, :3].tolist()
+    f, d = (255, 0, 255), (20, 180, 40)
+    mix = lambda t: tuple(round(a + t * (b - a)) for a, b in zip(f, d))
+    checa(linha(f, mix(0.4), d, d)[0] == [True, True, False, False], "mistura com mais fundo que desenho sai")
+    checa(linha(f, mix(0.6), d, d) == ([True, False, False, False], [list(f), list(d), list(d), list(d)]),
+          "mistura com mais desenho que fundo fica com a cor do desenho")
+    pele = (200, 180, 60)
+    m, c = linha(f, (112, 0, 112), pele, pele, dentro=(0, 0, 0))
+    checa(not m[2] and (m[1] or c[1] == [0, 0, 0]), "contorno mais fino que o bloco e achado dentro dele")
 
 
 def teste_render(tmp: Path):
@@ -727,7 +801,7 @@ def teste_interface(tmp: Path):
     checa(pede("api/new", novo, Host="site.com")[0] == 403 and pede("", Host="site.com")[0] == 403,
           "pedido por outro endereco e recusado, e nao recebe a chave")
     checa(srv.server_address[0] == "127.0.0.1", "so atende o proprio computador")
-    checa(srv.token in pede("")[1].decode() and all(pede(f)[0] == 200 for f in ("app.js", "app.css", "view.js", "store.js", "anim.js")),
+    checa(srv.token in pede("")[1].decode() and all(pede(f)[0] == 200 for f in ("app.js", "app.css", "view.js", "store.js", "anim.js", "create.js")),
           "a pagina e os arquivos dela abrem")
     checa(pede("../server.py")[0] == 404 and pede("..%2Fserver.py")[0] == 404, "nao entrega arquivo de fora da tela")
 
@@ -833,6 +907,145 @@ def teste_interface(tmp: Path):
     srv.server_close()
 
 
+# responde como o gerador de verdade: um quadrado azul com contorno preto no fundo pedido
+FALSO = """
+import base64, io, json, os, sys, threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from PIL import Image, ImageDraw
+casa = Path(__file__).parent
+(casa / "pid").write_text(str(os.getpid()))
+(casa / "args.json").write_text(json.dumps(sys.argv[1:]))
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_POST(self):
+        d = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        (casa / "pedido.json").write_text(json.dumps(d))
+        if "queda" in d["prompt"]: os._exit(3)
+        n = d["width"]
+        img = Image.new("RGB", (n, n), (52, 240, 20) if "#00FF00" in d["prompt"] else (250, 20, 240))
+        ImageDraw.Draw(img).rectangle((n // 4, n // 4, n * 3 // 4 - 1, n * 3 // 4 - 1), (30, 90, 220), (0, 0, 0), n // 32)
+        b = io.BytesIO(); img.save(b, "PNG")
+        r = json.dumps({"images": [base64.b64encode(b.getvalue()).decode()]}).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(r))); self.end_headers(); self.wfile.write(r)
+HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--listen-port") + 1])), H).serve_forever()
+"""
+
+
+def vivo(pid: int) -> bool:
+    if sys.platform != "win32":
+        return Path(f"/proc/{pid}").exists()
+    return str(pid) in subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+
+
+def espera(cond, segundos=10) -> bool:
+    fim = time.monotonic() + segundos
+    while not (ok := cond()) and time.monotonic() < fim:
+        time.sleep(0.05)
+    return ok
+
+
+def teste_gerador(tmp: Path):
+    print("\ngerador por IA")
+    casa = tmp / "ia"
+    (casa / "baixados").mkdir(parents=True)
+    mag, verde = "magenta #FF00FF", "green #00FF00"
+    checa(key_color("dragao vermelho") == key_color("prosa") == mag and key_color("fada rosa") == key_color("Pink dress") == verde,
+          "o fundo e magenta, a nao ser para desenho rosa")
+    checa(key_color("fada rosa", [(20, 90, 200, 255)]) == mag and key_color("", [(0, 0, 0, 255), (240, 60, 200, 255)]) == verde,
+          "se ja ha desenho, valem as cores dele")
+    checa(mag in prompt("gato", mag) and verde in prompt("gato", verde), "o pedido diz a cor do fundo")
+    checa("escudo" in prompt("heroi com escudo", mag, view="costas") and "from behind" in prompt("heroi", mag, view="costas")
+          and "pulando" in prompt("heroi", mag, view="pulando"), "virar repete a descricao, e aceita pose livre")
+    checa("full body" in prompt("elfa", mag) and "full body" not in prompt("espada", mag, "objeto") + prompt("espada", mag, "objeto", "lado")
+          and "portrait" in prompt("elfa", mag, "rosto"), "so personagem e pedido de corpo inteiro")
+    checa([image_side(n) for n in (16, 64, 96, 128)] == [256, 256, 384, 512], "tamanho da imagem para cada grade")
+    sp = Sprite.loads(CABECA + "@@\n@.\n@@\n")
+    a = np.array(Image.open(io.BytesIO(reference(sp, mag, 3))))
+    checa(a.shape == (256, 256, 3) and (a[10, 10] == sp.to_array()[0, 0, :3]).all() and (a[10, 250] == [255, 0, 255]).all()
+          and (a[128, 128] == [255, 0, 255]).all(), "o modelo e o sprite ampliado, com o vazio na cor do fundo")
+
+    antigo = server.GEN
+    server.GEN = ger = Generator(casa)
+    try:
+        checa(server.do_generator({}) == {"missing": ["sd-server.exe", "flux-2-klein-4b-Q8_0.gguf", "Qwen3-4B-Q6_K.gguf", "flux2-vae.safetensors"],
+                                          "on": False, "home": str(casa)}, "sem instalar, a tela sabe o que falta")
+        checa(da_erro(server.do_draw, {"text": "gato", "cells": 32, "seed": 1}, "baixar-ia"), "sem instalar, o erro diz o comando")
+        (casa / "falso.py").write_text(FALSO, encoding="utf-8")
+        for f in ger.missing()[1:]:
+            (casa / "baixados" / f).write_bytes(b"x")
+        ger.program = [sys.executable, str(casa / "falso.py")]
+        r = server.do_draw({"text": " gato\n azul ", "cells": 32, "seed": 7})
+        pedido = json.loads((casa / "pedido.json").read_text())
+        checa(pedido["seed"] == 7 and pedido["width"] == pedido["height"] == 256 and "gato azul" in pedido["prompt"]
+              and "extra_images" not in pedido, "liga sozinho e manda o pedido")
+        checa((r["bg"], r["cells"], r["colors"]) == ("#fa14f0", 32, 16), "a cor do fundo e a que saiu, nao a pedida")
+        t = server.do_trace({"image": r["image"], "name": "gato", "cols": r["cells"], "rows": r["cells"], "smooth": True,
+                             "bg": r["bg"], "colors": r["colors"]})
+        checa(t["size"] == [32, 32] and len(t["sprite"]["palette"]) == 3
+              and sum(c != "." for row in t["sprite"]["grid"] for c in row) == 256, "a imagem vira grade pelo trace de sempre")
+        pid = int((casa / "pid").read_text())
+        r = server.do_draw({"text": "gato", "view": "lado", "sprite": server.to_json(sp), "seed": 1})
+        pedido = json.loads((casa / "pedido.json").read_text())
+        checa(r["cells"] == 3 and base64.b64decode(pedido["extra_images"][0]) == reference(sp, mag, 3)
+              and int((casa / "pid").read_text()) == pid, "virar manda o sprite como modelo, sem ligar outro gerador")
+        args = json.loads((casa / "args.json").read_text())
+        server.do_draw({"text": "espada", "cells": 32, "seed": 1, "kind": "objeto"})
+        checa("full body" not in json.loads((casa / "pedido.json").read_text())["prompt"], "o tipo escolhido chega ao pedido")
+        checa(args[args.index("--listen-ip") + 1] == "127.0.0.1", "o gerador so atende o proprio computador")
+        checa(da_erro(server.do_draw, {"text": "", "cells": 32, "seed": 1}, "escreva") and da_erro(server.do_draw, {"text": "x", "cells": 500, "seed": 1}, "128"),
+              "pedido vazio ou grade enorme sao recusados")
+        checa(da_erro(server.do_draw, {"text": "queda", "cells": 32, "seed": 1}, "fechou no meio") and not ger.on, "se ele cair, a tela explica")
+        checa(server.do_draw({"text": "x", "cells": 32, "seed": 1})["cells"] == 32 and ger.on, "e o proximo pedido liga de novo")
+        ger.proc.kill()
+        ger.proc.wait()
+        checa(server.do_draw({"text": "x", "cells": 32, "seed": 1})["cells"] == 32, "gerador fechado por fora entre dois desenhos tambem religa")
+        checa(server.do_generator({"off": True})["on"] is False and not ger.on, "da para desligar pela tela")
+        ger.program = [sys.executable, str(casa / "quebrado.py")]
+        (casa / "quebrado.py").write_text("raise SystemExit('sem placa')")
+        checa(da_erro(server.do_draw, {"text": "x", "cells": 32, "seed": 1}, "gerador.log")
+              and "sem placa" in (casa / "gerador.log").read_text(), "gerador que nao liga da erro com o caminho do log")
+    finally:
+        ger.stop()
+        server.GEN = antigo
+
+    # o PixelForge morto na marra nao pode deixar 6 GB presos na placa de video
+    codigo = ("import sys, time; sys.path.insert(0, sys.argv[1]); from pixelforge.gen import Generator; g = Generator(sys.argv[2]); "
+              "g.program = [sys.executable, sys.argv[2] + '/falso.py']; g.start(); print('ligado', flush=True); time.sleep(60)")
+    dono = subprocess.Popen([sys.executable, "-c", codigo, str(RAIZ), str(casa)], stdout=subprocess.PIPE, text=True)
+    dono.stdout.readline()
+    pid = int((casa / "pid").read_text())
+    antes = vivo(pid)
+    dono.kill()
+    dono.wait()
+    if sys.platform == "win32":
+        checa(antes and espera(lambda: not vivo(pid)), "o gerador fecha junto com o PixelForge, mesmo morto na marra")
+
+    print("\ninstalar o gerador")
+    fonte = tmp / "fonte"
+    fonte.mkdir()
+    (fonte / "modelo.gguf").write_bytes(bytes(range(256)) * 5000)
+    with zipfile.ZipFile(fonte / "prog.zip", "w") as z:
+        z.writestr("sd-server.exe", "x")
+    lista = {f.name: (f.as_uri(), f.stat().st_size, hashlib.sha256(f.read_bytes()).hexdigest()) for f in fonte.iterdir()}
+    novo = tmp / "nova"
+    with contextlib.redirect_stdout(io.StringIO()):
+        install(novo, lista)
+    checa((novo / "programa" / "sd-server.exe").exists() and (novo / "baixados" / "modelo.gguf").read_bytes() == (fonte / "modelo.gguf").read_bytes()
+          and [f.name for f in (novo / "baixados").iterdir()] == ["modelo.gguf"], "baixa, confere e abre o programa, sem deixar resto")
+    with contextlib.redirect_stdout(io.StringIO()) as fala:
+        install(novo, lista)
+    checa("0.0 GB" in fala.getvalue() and not (novo / "baixados" / "prog.zip").exists(), "rodar de novo nao baixa nada")
+    (novo / "baixados" / "modelo.gguf").unlink()
+    cheio = {**lista, "modelo.gguf": (lista["modelo.gguf"][0], 10 ** 18, "0")}
+    with contextlib.redirect_stdout(io.StringIO()):
+        checa(da_erro(lambda f: install(novo, f), cheio, "espaco no disco"), "disco cheio e avisado antes de baixar")
+    ruim = {**lista, "modelo.gguf": (*lista["modelo.gguf"][:2], "0" * 64)}
+    with contextlib.redirect_stdout(io.StringIO()):
+        checa(da_erro(lambda f: install(novo, f), ruim, "diferente") and not list((novo / "baixados").glob("modelo*")),
+              "arquivo trocado no caminho e recusado e apagado")
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -844,6 +1057,7 @@ if __name__ == "__main__":
         teste_tons(tmp)
         teste_imagem_real(tmp)
         teste_imagem_lisa(tmp)
+        teste_franja(tmp)
         teste_render(tmp)
         teste_arquivo_de_paleta(tmp)
         teste_cor_mais_proxima()
@@ -853,6 +1067,7 @@ if __name__ == "__main__":
         teste_anim(tmp)
         teste_folha(tmp)
         teste_interface(tmp)
+        teste_gerador(tmp)
 
     print(f"\n{'-' * 48}")
     if falhas:
