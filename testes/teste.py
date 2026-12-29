@@ -35,7 +35,7 @@ from sprite import (RAMP, RAMP_LONG, Sprite, detect_cell_size,  # noqa: E402
                     load_palette, nearest_colors, oklab, parse_move, pose, preset,
                     save_gif, save_sheet, trace)
 from pixelforge.server import Server, run  # noqa: E402
-from pixelforge.trace import cell_color  # noqa: E402
+from pixelforge.trace import border_flood, cell_color, downsample, find_grid  # noqa: E402
 
 falhas: list[str] = []
 
@@ -215,12 +215,48 @@ def teste_imagem_real(tmp: Path):
     checa(trace(img, cols=16, rows=16, bg="auto").to_array().shape == (16, 16, 4)
           and len(trace(img, cols=16, rows=16, bg="auto").palette) == 5, "--cols e --rows dao o mesmo desenho")
 
+    # os eixos discordavam no tamanho do bloco e uma coroa saiu 58x44, esticada
+    folga = np.pad(slime.to_array(), ((4, 4), (4, 4), (0, 0)))
+    ruins = []
+    for a, semente, menor, maior in ((folga, 8, 20, 30), (folga, 8, 18, 33), (arte, 4, 20, 30),
+                                     (arte, 11, 18, 33), (arte, 13, 18, 33), (arte, 20, 18, 33), (arte, 25, 18, 33)):
+        passos = np.random.default_rng(semente).integers(menor, maior, (2, 24))
+        xs, ys, bloco = find_grid(np.array(grade_torta(a, *passos, (0, 0, 60)).convert("RGBA")))
+        if max(abs(len(xs) - 25), abs(len(ys) - 25)) > 1 or bloco[0] != bloco[1]:
+            ruins.append((semente, len(xs) - 1, len(ys) - 1))
+    checa(not ruins, f"bloco que varia muito nao sai esticado {ruins or ''}")
+    xs, ys, _ = find_grid(np.array(grade_torta(slime.to_array(), [14] * 16, [20] * 16, (240, 240, 240)).convert("RGBA")))
+    checa((len(xs), len(ys)) == (17, 17), "bloco retangular de verdade continua retangular")
+
+    # a distancia entre vizinhas so desempata: com os eixos de acordo, vale a FFT
+    passos = np.random.default_rng(11).integers(20, 30, (2, 24))  # aqui as duas medidas diferem
+    reta = np.array(grade_torta(arte, *passos, (0, 0, 60)).convert("RGBA"))
+    cinza = reta[:, :, :3].mean(axis=2)
+    medida = min(detect_cell_size(cinza, 0), detect_cell_size(cinza, 1))
+    checa(find_grid(reta)[2] == (medida, medida), "com os eixos de acordo, quem mede e a FFT")
+
     # contorno (28, 20, 26) em fundo preto: a tolerancia fixa de 52 apagava
     noite = Sprite(slime.grid, {**slime.palette, "@": (28, 20, 26, 255)})
     vazio = [[c == "." for c in r] for r in slime.grid]
     grade_torta(noite.to_array(), [13] * 16, [13] * 16, (0, 0, 0)).save(img)
     sp = trace(img, bg="auto")
     checa([[c == "." for c in r] for r in sp.grid] == vazio, "fundo preto nao leva o contorno escuro")
+    # contorno (8, 0, 0): quase invisivel, e a coroa perdia ele inteiro
+    noite.palette["@"] = (8, 0, 0, 255)
+    grade_torta(noite.to_array(), [13] * 16, [13] * 16, (0, 0, 0)).save(img)
+    sp = trace(img, bg="auto")
+    checa([[c == "." for c in r] for r in sp.grid] == vazio, "contorno quase da cor do fundo fica")
+    # a mesma cor pode ser so uma quina misturada, solta: essa e fundo
+    linhas = np.arange(9) * 10
+    cena = np.zeros((80, 80, 4), np.uint8)
+    cena[:, :, 3] = 255
+    cena[20:60, 20:60, 0] = 8
+    cena[30:50, 30:50, 0] = 200
+    cena[22:58, 24, 0] = 0  # fiapo de preto puro dentro do contorno
+    cena[60:70, 70:80, 0] = np.arange(10) * 1.6
+    fundo = border_flood(downsample(cena, linhas, linhas), cena, linhas, linhas)
+    checa(fundo[6, 7], "quina misturada com o fundo sai junto com ele")
+    checa(not fundo[2:6, 2:6].any() and fundo.sum() == 64 - 16, "contorno com um fiapo preto nao abre buraco")
     # contorno preto puro, a mesma cor que fica escondida no transparente
     noite.palette["@"] = (0, 0, 0, 255)
     limpo = np.kron(noite.to_array(), np.ones((13, 13, 1), np.uint8))

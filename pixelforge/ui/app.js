@@ -243,7 +243,8 @@ $('#p-imagem').innerHTML = `
     <h2>Ajustes</h2>
     <div class="field"><label for="o-bg">Fundo</label>
       <div class="row"><select id="o-bg" data-o="bg"><option value="auto">Tirar sozinho</option><option value="keep">Manter</option><option value="pick">Tirar esta cor</option></select>
-      <input type="color" data-o="bgColor" aria-label="Cor do fundo"></div></div>
+      <input type="color" data-o="bgColor" aria-label="Cor do fundo"></div>
+      <p class="help">O xadrez cinza mostra o que ficou transparente.</p></div>
     <div class="field"><label for="o-colors">Máximo de cores</label>
       <input type="number" id="o-colors" data-o="colors" min="1" max="49" placeholder="todas" aria-describedby="h-colors">
       <p class="help" id="h-colors">Vazio usa todas as cores que o desenho tem.</p></div>
@@ -266,7 +267,7 @@ function renderImage(it) {
   }
   const sp = it.sprite;
   const facts = sp ? [['Grade', `${sizeOf(sp).join(' × ')}`], ['Cores', colorsOf(sp)],
-    ...(it.info ? [['Bloco medido', `${String(it.info.cell[0]).replace('.', ',')} px`], ['Tempo', `${(it.info.ms / 1000).toFixed(1).replace('.', ',')} s`]] : [])] : [];
+    ...(it.info ? [['Bloco medido', `${(Math.abs(it.info.cell[0] - it.info.cell[1]) > 1 ? it.info.cell : [it.info.cell[0]]).join(' × ').replaceAll('.', ',')} px`], ['Tempo', `${(it.info.ms / 1000).toFixed(1).replace('.', ',')} s`]] : [])] : [];
   $('#res').innerHTML = `<h2>Resultado</h2>
     ${it.error ? `<div class="note">${icon('alert')}<p>${esc(it.error)}</p></div>` : ''}
     <dl class="facts num">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>

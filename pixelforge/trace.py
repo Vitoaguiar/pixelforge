@@ -59,6 +59,33 @@ def detect_cell_size(gray: np.ndarray, axis: int, max_cell: int = 64) -> float:
     return float(period)
 
 
+def edge_gap(edges: list[np.ndarray], max_cell: int = 64) -> float:
+    """
+    Distancia tipica entre bordas vizinhas, pela autocorrelacao dos eixos somados.
+
+    A FFT mede o passo na imagem toda, e quando o bloco muda de tamanho pelo
+    caminho o pico dela se espalha em varios. A distancia ate a borda seguinte nao
+    acumula esse erro. Serve de desempate, e nao de medida principal: em bloco
+    regular a FFT acerta sempre e tem mais resolucao.
+    """
+    top = int(min(max_cell, min(e.size for e in edges) / 6))
+    total = np.zeros(top + 2)
+    for edge in edges:
+        # mesma raiz e teto do cut_lines: um contorno comprido nao decide sozinho
+        s = np.sqrt(np.minimum(edge / (np.percentile(edge, 99) + 1e-9), 1))
+        s = np.convolve(s, np.ones(3) / 3, "same")
+        s -= s.mean()
+        r = np.fft.irfft(np.abs(np.fft.rfft(s, 2 * s.size)) ** 2)[:top + 2]
+        total += r / (s.size - np.arange(top + 2)) / (r[0] / s.size + 1e-9)
+    peaks = [k for k in range(3, top + 1) if total[k] > 0 and total[k - 1] < total[k] >= total[k + 1]]
+    if not peaks:
+        return 1.0
+    # o dobro da distancia tambem da pico: vale o primeiro dos fortes
+    k = next(k for k in peaks if total[k] >= 0.8 * max(total[p] for p in peaks))
+    a, b, c = total[k - 1:k + 2]
+    return float(k + 0.5 * (a - c) / (a - 2 * b + c))
+
+
 def cut_lines(edge: np.ndarray, cell: float, count: int | None = None) -> np.ndarray:
     """
     Posicoes das linhas da grade num eixo, encaixadas nas bordas da imagem.
@@ -101,6 +128,14 @@ def cut_lines(edge: np.ndarray, cell: float, count: int | None = None) -> np.nda
     return np.array(cuts[::-1])
 
 
+def cell_core(block: np.ndarray) -> np.ndarray:
+    """Pixels do miolo do bloco, sem a borda borrada, em lista."""
+    h, w = block.shape[:2]
+    my, mx = max(1, h // 5), max(1, w // 5)
+    core = block[my:h - my, mx:w - mx] if h > 2 * my and w > 2 * mx else block
+    return core.reshape(-1, core.shape[-1])
+
+
 def cell_color(block: np.ndarray) -> np.ndarray:
     """
     Cor representativa de um bloco: mediana do miolo (ignora sangria de borda).
@@ -108,10 +143,7 @@ def cell_color(block: np.ndarray) -> np.ndarray:
     Quando a linha da grade corta um bloco ao meio, a mediana inventaria uma cor
     entre as duas (faixa marrom num olho preto sobre amarelo): vale o lado maior.
     """
-    h, w = block.shape[:2]
-    my, mx = max(1, h // 5), max(1, w // 5)
-    core = block[my:h - my, mx:w - mx] if h > 2 * my and w > 2 * mx else block
-    core = core.reshape(-1, core.shape[-1])
+    core = cell_core(block)
     lo, hi = np.percentile(core, (10, 90), axis=0)
     c = int((hi - lo).argmax())
     if hi[c] - lo[c] > 60:
@@ -130,7 +162,7 @@ def downsample(arr: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
     return out
 
 
-def border_flood(small: np.ndarray) -> np.ndarray:
+def border_flood(small: np.ndarray, arr: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
     """
     Fundo = o que esta ligado a borda e tem a cor da borda.
     Flood fill em vez de "toda celula dessa cor": assim um olho branco no
@@ -138,13 +170,29 @@ def border_flood(small: np.ndarray) -> np.ndarray:
 
     A tolerancia sai do proprio fundo: com um valor fixo, um fundo preto liso
     levava junto o contorno escuro do personagem.
+
+    Quase da cor do fundo pode ser duas coisas: uma quina em que o fundo e o
+    desenho se misturaram, ou o contorno (8, 0, 0) que a IA pinta em cima de fundo
+    (0, 0, 0). Na quina, parte do bloco e fundo; no contorno, quase nada e. A
+    conta e do grupo de vizinhos, porque um bloco do contorno sozinho engana.
     """
     rows, cols = small.shape[:2]
     rgb = small[:, :, :3].astype(float)
     edge = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
     seed = np.median(edge, axis=0)
     spread = np.percentile(np.linalg.norm(edge - seed, axis=1), 95)
-    close = np.linalg.norm(rgb - seed, axis=2) < np.clip(3 * spread, 14, 52)
+    dist = np.linalg.norm(rgb - seed, axis=2)
+    same, close = (dist < np.clip(3 * spread, low, 52) for low in (5, 14))
+    doubt = {(int(y), int(x)) for y, x in np.argwhere(close & ~same)}
+    while doubt:
+        group = [doubt.pop()]
+        for y, x in group:
+            near = {(y + j, x + i) for j in (-1, 0, 1) for i in (-1, 0, 1)} & doubt
+            doubt -= near
+            group += near
+        cores = [cell_core(arr[ys[y]:ys[y + 1], xs[x]:xs[x + 1], :3].astype(float)) for y, x in group]
+        if np.mean([(np.linalg.norm(c - seed, axis=1) < 4).mean() for c in cores]) < 0.1:
+            close[tuple(zip(*group))] = False
 
     mask = np.zeros((rows, cols), bool)
     stack = [(0, x) for x in range(cols)] + [(rows - 1, x) for x in range(cols)]
@@ -169,6 +217,7 @@ def find_grid(arr: np.ndarray, cols: int | None = None, rows: int | None = None)
     flat = arr[:, :, :3] * alpha + 255 * (1 - alpha)
     gray = flat.mean(axis=2)
     cw, ch = arr.shape[1] / (cols or 1), arr.shape[0] / (rows or 1)
+    edges = [np.abs(np.diff(flat, axis=ax)).sum(axis=(1 - ax, 2)) for ax in (1, 0)]
 
     if cols is None or rows is None:
         found_w = detect_cell_size(gray, axis=1)   # bordas verticais -> largura
@@ -176,14 +225,18 @@ def find_grid(arr: np.ndarray, cols: int | None = None, rows: int | None = None)
         # blocos de pixel art sao quadrados. Se as duas medidas estao em
         # relacao harmonica (1x, 2x, 3x), a maior e um sub-harmonico vindo
         # do proprio desenho: a menor e a confiavel.
-        if min(found_w, found_h) > 1:
-            ratio = max(found_w, found_h) / min(found_w, found_h)
-            if abs(ratio - round(ratio)) < 0.12:
-                found_w = found_h = min(found_w, found_h)
+        ratio = max(found_w, found_h) / min(found_w, found_h)
+        if min(found_w, found_h) > 1 and abs(ratio - round(ratio)) < 0.12:
+            found_w = found_h = min(found_w, found_h)
+        elif ratio > 1:
+            # os eixos discordam, e a grade sairia esticada. Bloco retangular de
+            # verdade (imagem esticada) existe, mas ai a outra medida confirma
+            sure = all(abs(edge_gap([e]) / f - 1) < 0.03 for e, f in zip(edges, (found_w, found_h)))
+            if not sure:
+                found_w = found_h = edge_gap(edges)
         cw, ch = cw if cols else found_w, ch if rows else found_h
 
-    xs, ys = (cut_lines(np.abs(np.diff(flat, axis=ax)).sum(axis=(1 - ax, 2)), size, count)
-              for ax, size, count in ((1, cw, cols), (0, ch, rows)))
+    xs, ys = (cut_lines(e, size, count) for e, size, count in zip(edges, (cw, ch), (cols, rows)))
     return xs, ys, (cw, ch)
 
 
@@ -213,7 +266,7 @@ def trace(
     if bg == "auto":
         # borda ja transparente: o fundo ja saiu, e o flood comeria o contorno
         if rim.mean() < 0.5:
-            mask |= border_flood(small)
+            mask |= border_flood(small, arr, xs, ys)
     elif bg:
         target = np.array(parse_color(bg)[:3], dtype=float)
         mask |= np.linalg.norm(small[:, :, :3].astype(float) - target, axis=2) < 52

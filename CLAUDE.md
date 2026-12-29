@@ -40,7 +40,7 @@ python sprite.py preview heroi.sprite      # mostra colorido no terminal
 python sprite.py anim heroi.sprite parado  # escreve a @anim no arquivo
 python sprite.py sheet heroi.sprite -o heroi.png        # + heroi.json e heroi.tres
 python sprite.py ui                        # interface no navegador
-python testes/teste.py                     # 173 verificações, sai 1 se falhar
+python testes/teste.py                     # 179 verificações, sai 1 se falhar
 ```
 
 ## Decisões já tomadas (e por quê)
@@ -68,10 +68,21 @@ Se `max/min` fica perto de um inteiro (2x, 3x), a medida maior é um
 sub-harmônico vindo da simetria do próprio desenho, e a menor é a confiável.
 Sem isso, o slime dá 8 colunas em vez de 16 quando o bloco é pequeno.
 
+**Se os eixos discordam fora dessa razão, quem desempata é `edge_gap`.** Uma coroa
+quadrada saiu 58×44, esticada: 21,5 px num eixo e 30,3 no outro, quando o bloco
+tinha 27. O bloco variava tanto que o pico da FFT se espalhou. A autocorrelação mede
+a distância até a borda seguinte e não acumula esse desvio. Em 500 sintéticos
+irregulares, os acertos foram de 365 para 430. Ela não é a medida principal: com
+os eixos de acordo nada muda (no pato, ela diria 27 onde a FFT acerta 29,5). Bloco
+retangular de verdade continua valendo se as duas medidas concordam em até 3%.
+
 **Fundo sai por flood fill a partir da borda, não por "toda célula dessa
 cor".** Senão um olho branco no meio do sprite vira buraco só porque o fundo
 também é claro. A tolerância sai da variação do próprio fundo: o valor fixo (52)
-apagava contorno escuro em fundo preto. Se a borda já é transparente, não há
+apagava contorno escuro em fundo preto. Entre 5 e 14 de distância pode ser contorno
+(a IA pintou (8, 0, 0) sobre (0, 0, 0)) ou quina misturada; decide quanto do miolo
+tem a cor do fundo, somado no grupo de vizinhos. Só baixar o piso para 5 deixava
+18 pontinhos pretos em volta do herói. Se a borda já é transparente, não há
 flood, porque a cor escondida no transparente costuma ser preta.
 
 **A redução de cores roda só no sprite, depois do recorte do fundo.** Antes ela
@@ -187,10 +198,13 @@ o sprite era salvo mas não abria mais.
 - Com blur perto de 1/4 do bloco, um pixel escuro isolado no meio do claro
   clareia na própria imagem e pode virar uma cor a mais (canto da boca do slime).
 - Imagem em que partes do desenho têm blocos de largura diferente (o bico e os
-  olhos do pato testado) não cabe em grade reta nenhuma: sobra acerto à mão.
+  olhos do pato testado; a joia da coroa, meio bloco fora do resto) não cabe em
+  grade reta nenhuma: sobra acerto à mão, ou tentar 1 coluna a mais ou a menos.
 - Pixel da beirada com a cor do fundo (branco em fundo quase branco) sai junto.
-- Blocos retangulares (largura ≠ altura) caem na regra de razão harmônica e
-  saem errados. Caso raro; `--cols` e `--rows` resolvem na mão.
+- Blocos retangulares com um lado perto de 2x ou 3x o outro caem na regra de razão
+  harmônica e saem errados. Caso raro; `--cols` e `--rows` resolvem na mão.
+- Fundo que clareia ou escurece nas bordas alarga a tolerância, e aí um contorno
+  quase da cor dele ainda some. O mesmo quando o desenho encosta na borda.
 - Quando o sprite encosta nas quatro bordas da imagem, o flood fill não tem
   por onde entrar e o fundo fica. Não tratado.
 - A interface não tem teste automático da tela no repositório, só do servidor: isso
@@ -198,7 +212,7 @@ o sprite era salvo mas não abria mais.
 
 ## Próximo passo
 
-O `trace` foi testado com três imagens reais de IA. Mais imagens ajudam a
+O `trace` foi testado com quatro imagens reais de IA. Mais imagens ajudam a
 calibrar `TONE`, `EDGE` e o custo do passo em `cut_lines`.
 
 ## Estilo

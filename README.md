@@ -107,7 +107,8 @@ podem estar suas correções. `--force` sobrescreve. O `new` faz o mesmo.
 
 Os dois eixos são medidos separadamente. Se as medidas ficam em relação
 harmônica (2x, 3x), a maior é um sub-harmônico vindo do próprio desenho e a
-menor é a confiável.
+menor é a confiável. Se elas discordam de outro jeito, o desempate é a distância
+típica entre uma borda e a seguinte, nos dois eixos juntos.
 
 Se a detecção errar, mande o tamanho na mão: `--cols 32 --rows 32`.
 
@@ -228,7 +229,7 @@ se mexe.
 
 ## Exemplos
 
-Testes: `python testes/teste.py` (173 verificações, sem framework).
+Testes: `python testes/teste.py` (179 verificações, sem framework).
 
 `exemplos/comparativo.png` mostra o caminho inteiro: grade escrita à mão →
 PNG → imagem "de IA" simulada (bloco 13,9px, blur, ruído e gradiente) →
