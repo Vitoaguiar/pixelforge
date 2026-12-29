@@ -26,7 +26,7 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
@@ -276,6 +276,64 @@ def teste_imagem_real(tmp: Path):
     muitas[2:12, 2:12] = np.array([cubo[(x // 2 + 5 * (y // 2)) % 20] for y in range(10) for x in range(10)]).reshape(10, 10, 4)
     grade_torta(muitas, [16] * 14, [16] * 14, (255, 255, 255)).save(img)
     checa(len(trace(img, bg="auto").palette) - 1 == 20, "sem --colors, saem todas as cores do desenho")
+
+
+def imagem_lisa(largura=1000, altura=1400):
+    """Ilustracao comum: curvas suavizadas, degrade e tracos finos, sem bloco nenhum."""
+    img = Image.new("RGB", (largura * 2, altura * 2), (120, 160, 220))
+    d = ImageDraw.Draw(img)
+    for k in range(9):  # contornos fortes fora do passo da grade: e neles que o encaixe se agarrava
+        y = 90 + k * 307
+        d.ellipse((200 + 60 * k, y, 1500 + 40 * k, y + 260), fill=(250 - 20 * k, 90 + 15 * k, 60), outline=(20, 10, 30), width=14)
+    return img.resize((largura, altura), Image.LANCZOS)
+
+
+def teste_imagem_lisa(tmp: Path):
+    print("\nimagem lisa (--smooth)")
+    img = tmp / "lisa.png"
+    lisa = imagem_lisa()
+    lisa.save(img)
+    arr = np.array(lisa.convert("RGBA"))
+
+    def fuga(linhas, lado, n):
+        """quanto a pior linha da grade saiu do lugar, em celulas"""
+        return np.abs(linhas - np.arange(n + 1) * lado / n).max() / (lado / n)
+
+    for c, r in ((48, 67), (100, 140), (143, 200)):
+        xs, ys, _ = find_grid(arr, c, r, True)
+        checa(len(xs) == c + 1 and len(ys) == r + 1 and fuga(xs, 1000, c) < 0.15 and fuga(ys, 1400, r) < 0.15,
+              f"{c}x{r}: a grade fica reta")
+    checa(fuga(find_grid(arr, 100, 140)[1], 1400, 140) > 0.5, "sem a opcao, a mesma imagem entorta a grade")
+
+    def tamanho(**k):
+        sp = trace(img, **k)
+        return sp.width, sp.height
+
+    checa(tamanho(smooth=True, cols=50) == (50, 70), "so --cols mantem a proporcao")
+    checa(tamanho(smooth=True, rows=70) == (50, 70), "so --rows mantem a proporcao")
+    checa(tamanho(smooth=True) == (46, 64), "sem tamanho, 64 no lado maior")
+    checa(tamanho(smooth=True, cols=40, rows=40) == (40, 40), "os dois juntos sao obedecidos")
+    lisa.transpose(Image.ROTATE_90).save(img)
+    checa(tamanho(smooth=True) == (64, 46), "deitada, o lado maior e a largura")
+    lisa.resize((30, 20)).save(img)
+    checa(tamanho(smooth=True) == (30, 20), "imagem menor que 64 nao e ampliada")
+    checa(da_erro(lambda p: trace(p, cols=31, rows=20), img, "maior que a imagem")
+          and da_erro(lambda p: trace(p, rows=21, smooth=True), img, "maior que a imagem"),
+          "grade maior que a imagem explica o erro em vez de quebrar")
+
+    lisa.save(img)
+    r = cli("trace", str(img), "--smooth", "--cols", "24", "-o", str(tmp / "lisa.sprite"))
+    checa(r.returncode == 0 and Sprite.load(tmp / "lisa.sprite").width == 24 and "bloco detectado" not in r.stderr,
+          "a opcao funciona na linha de comando")
+    # 1 px de bloco: num sprite em tamanho real esta certo, numa ilustracao e sinal de imagem lisa
+    grande = tmp / "grande.png"
+    pequena = tmp / "pequena.png"
+    bola = Image.new("RGB", (1200, 1200), (236, 240, 244))
+    ImageDraw.Draw(bola).ellipse((210, 170, 950, 1010), fill=(224, 52, 48), outline=(20, 10, 30), width=9)
+    bola.resize((600, 600), Image.LANCZOS).save(grande)
+    Sprite.load(RAIZ / "exemplos" / "slime.sprite").to_image(1).save(pequena)
+    checa("--smooth" in cli("trace", str(grande)).stderr and "--smooth" not in cli("trace", str(pequena)).stderr,
+          "sem blocos, o trace lembra da opcao; num sprite em tamanho real, nao")
 
 
 def teste_render(tmp: Path):
@@ -681,6 +739,13 @@ def teste_interface(tmp: Path):
     checa(api("trace", image="data:image/png;base64,bGl4bw==", name="x")[0] == 422, "imagem quebrada da erro, nao derruba")
     st, r = api("trace", image=foto, name="x", cols="1000", rows="1000")
     checa(st == 422 and "colunas e linhas" in r["error"], "grade absurda e recusada antes de travar")
+    imagem_lisa().save(tmp / "lisa.png")
+    lisa = "data:image/png;base64," + base64.b64encode((tmp / "lisa.png").read_bytes()).decode()
+    st, r = api("trace", image=lisa, name="lisa", cols="50", rows="", smooth=True)
+    checa(st == 200 and r["size"] == [50, 70] and r["text"] == trace(tmp / "lisa.png", cols=50, name="lisa", smooth=True).dumps()
+          and r["xs"] == list(range(0, 1001, 20)), "a opcao de imagem lisa chega ao trace, e as linhas voltam para a tela")
+    st, r = api("trace", image=lisa, name="lisa", cols="900", rows="900", smooth=True)
+    checa(st == 422 and "grande demais" in r["error"], "imagem lisa com grade enorme tambem e recusada")
 
     # ida e volta: a tela devolve o sprite inteiro a cada mudanca
     texto = Sprite.loads(CABECA.replace("@grid", "x #123456 ; sem uso\n@mirror even\n@grid")
@@ -762,6 +827,7 @@ if __name__ == "__main__":
         teste_roundtrip(tmp)
         teste_tons(tmp)
         teste_imagem_real(tmp)
+        teste_imagem_lisa(tmp)
         teste_render(tmp)
         teste_arquivo_de_paleta(tmp)
         teste_cor_mais_proxima()

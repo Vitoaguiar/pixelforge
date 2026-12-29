@@ -36,11 +36,12 @@ python sprite.py new 16 16 -o heroi.sprite
 python sprite.py render heroi.sprite -s 12 --outline "#000000"
 python sprite.py trace ia.png --colors 8 --bg auto
 python sprite.py trace ia.png --bg auto --palette jogo.gpl   # ou .hex, .sprite
+python sprite.py trace desenho.png --smooth --cols 48        # imagem lisa
 python sprite.py preview heroi.sprite      # mostra colorido no terminal
 python sprite.py anim heroi.sprite parado  # escreve a @anim no arquivo
 python sprite.py sheet heroi.sprite -o heroi.png        # + heroi.json e heroi.tres
 python sprite.py ui                        # interface no navegador
-python testes/teste.py                     # 179 verificações, sai 1 se falhar
+python testes/teste.py                     # 194 verificações, sai 1 se falhar
 ```
 
 ## Decisões já tomadas (e por quê)
@@ -75,6 +76,12 @@ a distância até a borda seguinte e não acumula esse desvio. Em 500 sintético
 irregulares, os acertos foram de 365 para 430. Ela não é a medida principal: com
 os eixos de acordo nada muda (no pato, ela diria 27 onde a FFT acerta 29,5). Bloco
 retangular de verdade continua valendo se as duas medidas concordam em até 3%.
+
+**Imagem lisa é uma opção (`--smooth`), não uma detecção.** Sem blocos, a FFT pode
+devolver 1 px, mas também um tamanho qualquer vindo do desenho (53 px numa
+ilustração cheia). Por isso o aviso só cobre o primeiro caso e quem decide é a
+pessoa. Com ela a grade é reta: o encaixe de `cut_lines` se agarrava aos contornos e
+fugiu 2,7 células numa grade de 144×192, mesmo com `--cols` e `--rows` dados.
 
 **Fundo sai por flood fill a partir da borda, não por "toda célula dessa
 cor".** Senão um olho branco no meio do sprite vira buraco só porque o fundo
@@ -200,6 +207,8 @@ o sprite era salvo mas não abria mais.
 - Imagem em que partes do desenho têm blocos de largura diferente (o bico e os
   olhos do pato testado; a joia da coroa, meio bloco fora do resto) não cabe em
   grade reta nenhuma: sobra acerto à mão, ou tentar 1 coluna a mais ou a menos.
+- Em imagem lisa, traço mais fino que meio pixel da grade some ou sai picado: a
+  mediana escolhe a cor que ocupa mais área. Vale para contorno, olho e boca.
 - Pixel da beirada com a cor do fundo (branco em fundo quase branco) sai junto.
 - Blocos retangulares com um lado perto de 2x ou 3x o outro caem na regra de razão
   harmônica e saem errados. Caso raro; `--cols` e `--rows` resolvem na mão.

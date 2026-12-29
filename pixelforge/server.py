@@ -116,13 +116,15 @@ def do_trace(d: dict) -> dict:
         raise ValueError("nao consegui abrir esta imagem: use PNG, JPG, WEBP ou GIF") from None
     start = time.perf_counter()
     cols, rows, colors = (int(d[k]) if d.get(k) else None for k in ("cols", "rows", "colors"))
-    xs, ys, cell = find_grid(arr, cols, rows)
+    smooth = bool(d.get("smooth"))
+    xs, ys, cell = find_grid(arr, cols, rows, smooth)
     if (len(xs) - 1) * (len(ys) - 1) > MAX_CELLS:
-        raise ValueError("nao achei os blocos desta imagem: informe colunas e linhas")
+        raise ValueError("grade grande demais: diminua colunas e linhas" if smooth or (cols and rows) else
+                         "nao achei os blocos desta imagem: marque Imagem lisa ou informe colunas e linhas")
     log = io.StringIO()
     with contextlib.redirect_stderr(log):
         sp = trace(io.BytesIO(raw), cols, rows, colors, d.get("bg") or None, d["name"],
-                   read_palette(d.get("palette")))
+                   read_palette(d.get("palette")), smooth)
     notes = [ln.strip().removeprefix("aviso: ") for ln in log.getvalue().splitlines() if "aviso:" in ln]
     return {**answer(sp), "xs": xs.tolist(), "ys": ys.tolist(), "cell": [round(c, 1) for c in cell],
             "warnings": notes, "ms": round((time.perf_counter() - start) * 1000)}

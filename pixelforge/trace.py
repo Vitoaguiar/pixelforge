@@ -11,6 +11,8 @@ from .colors import RAMP, TRANSPARENT, luminance, parse_color
 from .model import Sprite
 from .palette import lock_colors, merge_tones
 
+SMOOTH_SIDE = 64  # imagem lisa sem tamanho pedido: 1024 colunas nao seriam pixel art
+
 
 def detect_cell_size(gray: np.ndarray, axis: int, max_cell: int = 64) -> float:
     """
@@ -86,6 +88,11 @@ def edge_gap(edges: list[np.ndarray], max_cell: int = 64) -> float:
     return float(k + 0.5 * (a - c) / (a - 2 * b + c))
 
 
+def even_lines(n: int, count: int) -> np.ndarray:
+    """Linhas de uma grade reta: count celulas iguais em n pixels."""
+    return np.linspace(0, n, count + 1).round().astype(int)
+
+
 def cut_lines(edge: np.ndarray, cell: float, count: int | None = None) -> np.ndarray:
     """
     Posicoes das linhas da grade num eixo, encaixadas nas bordas da imagem.
@@ -100,7 +107,7 @@ def cut_lines(edge: np.ndarray, cell: float, count: int | None = None) -> np.nda
     """
     n = edge.size + 1
     if cell < 4:  # bloco pequeno demais para haver o que encaixar
-        return np.linspace(0, n, (count or max(1, round(n / cell))) + 1).round().astype(int)
+        return even_lines(n, count or max(1, round(n / cell)))
     pull = np.zeros(n + 1)
     # raiz e teto: sem isso um contorno comprido vale mais que dez detalhes
     pull[1:n] = np.sqrt(np.minimum(edge / (np.percentile(edge, 99) + 1e-9), 1))
@@ -121,7 +128,7 @@ def cut_lines(edge: np.ndarray, cell: float, count: int | None = None) -> np.nda
         ends.append(score[n])
     cells = count or int(np.argmax(ends)) + 1
     if not np.isfinite(ends[cells - 1]):
-        return np.linspace(0, n, cells + 1).round().astype(int)
+        return even_lines(n, cells)
     cuts = [n]
     for back in reversed(came[:cells]):
         cuts.append(cuts[-1] - steps[back[cuts[-1]]])
@@ -209,8 +216,20 @@ def border_flood(small: np.ndarray, arr: np.ndarray, xs: np.ndarray, ys: np.ndar
     return mask
 
 
-def find_grid(arr: np.ndarray, cols: int | None = None, rows: int | None = None):
-    """Imagem RGBA -> (linhas em x, linhas em y, tamanho medido do bloco)."""
+def find_grid(arr: np.ndarray, cols: int | None = None, rows: int | None = None, smooth: bool = False):
+    """Imagem RGBA -> (linhas em x, linhas em y, tamanho do bloco)."""
+    h, w = arr.shape[:2]
+    if (cols or 0) > w or (rows or 0) > h:
+        raise ValueError(f"a grade pedida e maior que a imagem ({w}x{h}): diminua colunas e linhas")
+    if smooth:
+        # sem blocos nao ha o que medir, e o encaixe se agarraria aos contornos do
+        # desenho: numa ilustracao em 144x192 a grade fugiu 2,7 celulas do lugar
+        if not cols and not rows:
+            side = min(SMOOTH_SIDE, max(w, h))
+            cols, rows = (side, None) if w >= h else (None, side)
+        cols = cols or max(1, round(w * rows / h))
+        rows = rows or max(1, round(h * cols / w))
+        return even_lines(w, cols), even_lines(h, rows), (w / cols, h / rows)
     # o que e transparente conta como branco: a cor escondida ali costuma ser
     # preta, e a borda de um contorno escuro sumiria
     alpha = arr[:, :, 3:] / 255
@@ -248,15 +267,21 @@ def trace(
     bg: str | None = None,
     name: str = "sprite",
     palette: dict[str, tuple] | None = None,
+    smooth: bool = False,
 ) -> Sprite:
     if colors is not None and colors < 1:
         raise ValueError("--colors precisa ser pelo menos 1")
     img = Image.open(path).convert("RGBA")
     arr = np.array(img)
-    xs, ys, (cw, ch) = find_grid(arr, cols, rows)
-    if cols is None or rows is None:
+    xs, ys, (cw, ch) = find_grid(arr, cols, rows, smooth)
+    if not smooth and (cols is None or rows is None):
         print(f"  bloco detectado: {cw:.1f}x{ch:.1f}px  ->  grade {len(xs) - 1}x{len(ys) - 1}",
               file=sys.stderr)
+        # bloco de 1 px e normal num sprite em tamanho real; numa imagem grande
+        # quer dizer que nao havia bloco nenhum
+        if min(cw, ch) < 2 and max(len(xs), len(ys)) > 257:
+            print("  aviso: nao achei os blocos desta imagem; se ela for lisa, use a opcao "
+                  "de imagem lisa (--smooth)", file=sys.stderr)
     small = downsample(arr, xs, ys)
     rows, cols = small.shape[:2]
 

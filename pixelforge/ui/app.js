@@ -31,7 +31,7 @@ function put(item) {
 
 const blank = (name) => ({
   id: crypto.randomUUID(), at: Date.now() + S.items.length / 1000, name: unique(name), src: null, sprite: null, edits: 0, info: null, pinned: null, error: '',
-  opts: { bg: 'auto', bgColor: '#ffffff', colors: '', cols: '', rows: '', pal: '' },
+  opts: { bg: 'auto', bgColor: '#ffffff', colors: '', cols: '', rows: '', smooth: false, pal: '' },
 });
 
 async function openFiles(files) {
@@ -188,7 +188,7 @@ async function retrace(it) {
   render();
   try {
     const r = await api('trace', {
-      image: it.src, name: it.name, cols: o.cols, rows: o.rows, colors: o.colors,
+      image: it.src, name: it.name, cols: o.cols, rows: o.rows, smooth: !!o.smooth, colors: o.colors,
       bg: { auto: 'auto', keep: '', pick: o.bgColor }[o.bg], palette: paletteOf(o.pal, it),
     });
     if (turn !== it.turn) return;
@@ -250,7 +250,8 @@ $('#p-imagem').innerHTML = `
       <p class="help" id="h-colors">Vazio usa todas as cores que o desenho tem.</p></div>
     <div class="field"><span class="label">Tamanho da grade</span>
       <div class="two"><input type="number" data-o="cols" min="1" max="512" placeholder="colunas" aria-label="Colunas"><input type="number" data-o="rows" min="1" max="512" placeholder="linhas" aria-label="Linhas"></div>
-      <p class="help">Vazio mede os blocos na imagem. Preencha se a medida sair errada.</p></div>
+      <label class="check"><input type="checkbox" data-o="smooth" aria-describedby="h-grid">Imagem lisa, sem blocos</label>
+      <p class="help" id="h-grid"></p></div>
     <div class="field"><label for="o-pal">Cores permitidas</label>
       <select id="o-pal" data-o="pal"></select>
       <p class="help">Trava o desenho nas cores do seu jogo.</p></div>
@@ -262,12 +263,17 @@ function renderImage(it) {
     const others = S.items.filter((i) => i !== it && i.sprite);
     $('#o-pal').innerHTML = `<option value="">As da própria imagem</option>${others.map((i) => `<option value="${i.id}">As de ${esc(i.name)}</option>`).join('')}
       ${it.opts.palfile ? `<option value="file">${esc(it.opts.palfile.name)}</option>` : ''}<option value="open">Abrir .gpl, .hex ou .sprite…</option>`;
-    for (const el of $$('[data-o]', $('#tune'))) if (el !== document.activeElement) el.value = it.opts[el.dataset.o] ?? '';
+    for (const el of $$('[data-o]', $('#tune'))) {
+      if (el.type === 'checkbox') el.checked = !!it.opts[el.dataset.o];
+      else if (el !== document.activeElement) el.value = it.opts[el.dataset.o] ?? '';
+    }
+    $('#h-grid').textContent = it.opts.smooth ? 'Para foto ou ilustração comum. Preencha só um lado para manter a proporção; vazio usa 64 no maior.'
+      : 'Vazio mede os blocos na imagem. Preencha se a medida sair errada.';
     $('[data-o=bgColor]').hidden = it.opts.bg !== 'pick';
   }
   const sp = it.sprite;
   const facts = sp ? [['Grade', `${sizeOf(sp).join(' × ')}`], ['Cores', colorsOf(sp)],
-    ...(it.info ? [['Bloco medido', `${(Math.abs(it.info.cell[0] - it.info.cell[1]) > 1 ? it.info.cell : [it.info.cell[0]]).join(' × ').replaceAll('.', ',')} px`], ['Tempo', `${(it.info.ms / 1000).toFixed(1).replace('.', ',')} s`]] : [])] : [];
+    ...(it.info ? [[it.used?.smooth ? 'Bloco' : 'Bloco medido', `${(Math.abs(it.info.cell[0] - it.info.cell[1]) > 1 ? it.info.cell : [it.info.cell[0]]).join(' × ').replaceAll('.', ',')} px`], ['Tempo', `${(it.info.ms / 1000).toFixed(1).replace('.', ',')} s`]] : [])] : [];
   $('#res').innerHTML = `<h2>Resultado</h2>
     ${it.error ? `<div class="note">${icon('alert')}<p>${esc(it.error)}</p></div>` : ''}
     <dl class="facts num">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
@@ -279,7 +285,7 @@ $('#tune').addEventListener('input', (e) => {
   const key = e.target.dataset.o;
   if (!key) return;
   if (key === 'pal' && e.target.value === 'open') { $('#palfile').click(); e.target.value = S.cur.opts.pal; return; }
-  S.cur.opts[key] = e.target.value;
+  S.cur.opts[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
   if (key === 'bg') $('[data-o=bgColor]').hidden = e.target.value !== 'pick';
   if (e.target.checkValidity()) retune(S.cur);
 });

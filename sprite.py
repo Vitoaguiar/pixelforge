@@ -110,7 +110,7 @@ def cmd_trace(a):
     out = Path(a.out or Path(a.src).with_suffix(".sprite"))
     keep_existing(out, a.force)
     sp = trace(a.src, cols=a.cols, rows=a.rows, colors=a.colors, bg=a.bg,
-               name=Path(a.src).stem,
+               name=Path(a.src).stem, smooth=a.smooth,
                palette=load_palette(a.palette) if a.palette else None)
     sp.save(out)
     print(f"{sp.width}x{sp.height}, {len(set(sp.palette.values())) - 1} cores  ->  {out}")
@@ -226,6 +226,9 @@ def main():
     t.add_argument("-o", "--out")
     t.add_argument("--cols", type=int, help="largura da grade (detecta se omitido)")
     t.add_argument("--rows", type=int, help="altura da grade (detecta se omitido)")
+    t.add_argument("--smooth", action="store_true",
+                   help="imagem lisa, sem blocos: grade reta. So --cols ou so --rows "
+                        "mantem a proporcao; sem nenhum, 64 no lado maior")
     t.add_argument("-c", "--colors", type=int,
                    help="maximo de cores (padrao: quantas o desenho tiver)")
     t.add_argument("-p", "--palette",

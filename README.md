@@ -62,6 +62,9 @@ python sprite.py trace ia.png --colors 8 --bg auto
 # o mesmo, usando só as cores da paleta do jogo
 python sprite.py trace ia.png --bg auto --palette jogo.gpl
 
+# ilustração comum, sem pixels: escolha o tamanho
+python sprite.py trace desenho.png --smooth --cols 48 --colors 16 --bg auto
+
 # conferir no terminal, sem abrir editor de imagem
 python sprite.py preview heroi.sprite
 python sprite.py palette heroi.sprite
@@ -101,6 +104,13 @@ cinco passos.
 
 Sem `--colors`, saem quantas cores o desenho tiver. Com ele, esse é o máximo, e o
 `trace` avisa quantos tons encontrou quando precisa cortar.
+
+**Imagem lisa** (foto, ilustração comum) não tem bloco para medir, e a grade se
+agarraria aos contornos do desenho. Com `--smooth` ela fica reta, no tamanho que
+você pedir: só `--cols` ou só `--rows` mantém a proporção, e sem nenhum saem 64
+pixels no lado maior. Conte com um rascunho para corrigir no `.sprite`: olho,
+boca e contorno fino costumam pedir acerto à mão. Se o contorno sumir, o
+`render --outline` põe um novo.
 
 Se o `.sprite` de saída já existe, o `trace` para sem tocar nele, porque ali
 podem estar suas correções. `--force` sobrescreve. O `new` faz o mesmo.
@@ -229,7 +239,7 @@ se mexe.
 
 ## Exemplos
 
-Testes: `python testes/teste.py` (179 verificações, sem framework).
+Testes: `python testes/teste.py` (194 verificações, sem framework).
 
 `exemplos/comparativo.png` mostra o caminho inteiro: grade escrita à mão →
 PNG → imagem "de IA" simulada (bloco 13,9px, blur, ruído e gradiente) →
