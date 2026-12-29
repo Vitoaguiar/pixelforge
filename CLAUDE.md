@@ -25,8 +25,9 @@ Dependências: `pillow` e `numpy`, nada além disso. Manter assim.
 python sprite.py new 16 16 -o heroi.sprite
 python sprite.py render heroi.sprite -s 12 --outline "#000000"
 python sprite.py trace ia.png --colors 8 --bg auto
+python sprite.py trace ia.png --bg auto --palette jogo.gpl   # ou .hex, .sprite
 python sprite.py preview heroi.sprite      # mostra colorido no terminal
-python testes/teste.py                     # 27 verificações, sai 1 se falhar
+python testes/teste.py                     # 56 verificações, sai 1 se falhar
 ```
 
 ## Decisões já tomadas (e por quê)
@@ -60,6 +61,26 @@ média do bloco inteiro — a borda está borrada e contamina a cor.
 **Os símbolos saem de uma rampa escuro→claro (`RAMP`).** Assim a grade no
 arquivo de texto já lembra o desenho quando você abre o `.sprite`.
 
+**`--palette` mapeia o tom, não o pixel, e não passa pelo `quantize`.** Duas
+versões mais simples falharam na medição. Quantizar antes erra ~7% dos pixels,
+porque o corte mediano mistura cores antes de a paleta entrar. Mapear pixel a
+pixel mancha: uma cor sólida que cai na fronteira entre duas entradas da
+paleta sai meio de uma, meio de outra (o contorno do slime saía em três cores
+na DB16). `find_tones` agrupa primeiro e o tom inteiro vai para uma cor só.
+
+**A distância é OKLab com a croma × 1,5.** No OKLab puro o verde do slime vira
+amarelo na DB16; com peso 2, o contorno escuro pode virar cinza médio.
+
+**Dois tons na mesma cor da paleta ficam em dois símbolos.** Parece repetição
+na `@palette`, mas é de propósito: dá para devolver a sombra trocando uma
+linha. Só vale quando há borda nítida entre eles (`EDGE`), e `--colors` limita
+o total de símbolos.
+
+**Com paleta travada, o símbolo pertence à paleta.** O mesmo caractere é a
+mesma cor em todos os sprites; só o símbolo extra de uma colisão varia. Mudar
+o `.gpl` redistribui os símbolos dos próximos traces; usar um `.sprite` como
+paleta mantém os que já estão lá.
+
 ## Armadilha do parser
 
 `@` é ao mesmo tempo prefixo de seção (`@palette`, `@grid`) **e** um símbolo
@@ -69,13 +90,15 @@ está em `SECTIONS`. Já quebrou uma vez; tem teste cobrindo.
 
 Na paleta, o **primeiro caractere da linha** é o símbolo e o resto é a cor —
 não dá para dividir a linha por espaço em branco. `;` abre comentário no fim
-da linha.
+da linha, e por isso não pode entrar na `RAMP` nem na `RAMP_LONG`: já esteve, e
+o sprite era salvo mas não abria mais.
 
 ## Limites conhecidos
 
 - Gradiente de iluminação na imagem de origem faz uma cor sólida virar duas
   entradas da paleta (o contorno do slime vira `#122e1d` de um lado e
-  `#183524` do outro). Contorno hoje: subir `--colors`. Normalizar a
+  `#183524` do outro). Contorno hoje: subir `--colors` ou travar a paleta com
+  `--palette`, que agrupa os dois tons. Normalizar a
   iluminação antes da quantização resolveria de verdade.
 - Blocos retangulares (largura ≠ altura) caem na regra de razão harmônica e
   saem errados. Caso raro; `--cols` e `--rows` resolvem na mão.
@@ -84,12 +107,8 @@ da linha.
 
 ## Próximo passo acordado
 
-Travar uma paleta fixa para o jogo inteiro: `--palette nes.gpl`, mapeando cada
-cor do trace para a mais próxima da paleta carregada. Hoje cada sprite traçado
-inventa as próprias cores e dois sprites do mesmo jogo não combinam.
-
-Depois disso, na ordem pensada: spritesheet com atlas JSON, simetria espelhada
-ao desenhar, frames de animação por deslocamento da grade.
+Na ordem pensada: spritesheet com atlas JSON, simetria espelhada ao desenhar,
+frames de animação por deslocamento da grade.
 
 ## Estilo
 

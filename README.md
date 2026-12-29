@@ -35,6 +35,9 @@ python sprite.py render heroi.sprite -s 12 --outline "#000000"
 # PNG -> grade: limpa uma "pixel art" gerada por IA
 python sprite.py trace ia.png --colors 8 --bg auto
 
+# o mesmo, usando só as cores da paleta do jogo
+python sprite.py trace ia.png --bg auto --palette jogo.gpl
+
 # conferir no terminal, sem abrir editor de imagem
 python sprite.py preview heroi.sprite
 python sprite.py palette heroi.sprite
@@ -66,6 +69,29 @@ menor é a confiável.
 
 Se a detecção errar, mande o tamanho na mão: `--cols 32 --rows 32`.
 
+## Uma paleta para o jogo inteiro
+
+`--palette` aceita três formatos, pela extensão:
+
+- `.gpl` — paleta do GIMP
+- `.hex` — uma cor por linha, com ou sem `#`
+- `.sprite` — usa a `@palette` de um sprite que já existe
+
+Cada tom do desenho vira a cor mais próxima da paleta, e o símbolo é da
+paleta: o mesmo caractere é a mesma cor em todos os sprites do jogo. Sem
+`--colors`, o sprite usa quantas cores da paleta precisar.
+
+Se dois tons vizinhos caem na mesma cor, o `trace` avisa e deixa cada um com o
+seu símbolo:
+
+```
+x  #6daa2c    ; 84 px
+]  #6daa2c    ; 15 px, mesma cor de x
+```
+
+A imagem sai com um verde só, mas a sombra continua marcada na grade. Para ela
+voltar, troque a cor de `]` por outra da paleta.
+
 ## Corrigir um detalhe sem gerar tudo de novo
 
 Esse é o ponto do formato. Gere uma vez, trace para `.sprite`, depois edite o
@@ -83,7 +109,7 @@ se mexe.
 
 ## Exemplos
 
-Testes: `python testes/teste.py` (27 verificações, sem framework).
+Testes: `python testes/teste.py` (56 verificações, sem framework).
 
 `exemplos/comparativo.png` mostra o caminho inteiro: grade escrita à mão →
 PNG → imagem "de IA" simulada (bloco 13,9px, blur, ruído e gradiente) →
@@ -102,6 +128,5 @@ grade recuperada → mesma grade com os olhos trocados.
 ## Próximos passos possíveis
 
 - empacotar frames em spritesheet com atlas JSON
-- travar uma paleta fixa (`--palette nes.gpl`) para o jogo inteiro
 - simetria espelhada ao desenhar
 - gerar frames de animação a partir de deslocamentos da grade
